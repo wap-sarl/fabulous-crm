@@ -11,7 +11,7 @@ function KeyValueRow({ label, mono, className, children, ...props }: KeyValueRow
   return (
     <div
       className={cn(
-        'flex items-baseline justify-between gap-4 border-b border-[#F3F4F6] py-2.5 last:border-b-0',
+        'flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-b-0',
         className,
       )}
       {...props}

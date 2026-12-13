@@ -8,6 +8,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
+    <!-- Paints the appearance before the first render; mirrors useTheme (src/design-system/hooks/useTheme.ts). -->
+    <script>
+      try {
+        const t = localStorage.getItem('crm.theme') || 'light';
+        if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+          document.documentElement.classList.add('dark');
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

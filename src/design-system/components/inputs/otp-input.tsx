@@ -150,7 +150,7 @@ function OtpInput({
             'w-12 h-14 text-center text-2xl font-mono font-semibold',
             !numeric && 'uppercase',
             'rounded-lg border bg-card',
-            'focus-visible:outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary-soft',
+            'focus-visible:outline-none focus-visible:bg-card focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/25',
             'disabled:cursor-not-allowed disabled:opacity-50',
             'transition-colors',
             error

@@ -78,7 +78,7 @@ function SegmentedControl<T extends string>({
       ref={listRef}
       className={cn(
         // `min-w-0`: a fieldset refuses to shrink below its content by default, which would defeat the scrolling.
-        'relative inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-[11px] bg-secondary p-1',
+        'relative inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-[10px] bg-secondary p-0.5',
         className,
       )}
       {...props}
@@ -88,9 +88,9 @@ function SegmentedControl<T extends string>({
         aria-hidden="true"
         data-slot="segmented-pill"
         className={cn(
-          'absolute inset-y-1 left-0 rounded-lg bg-card shadow-[0_1px_2px_rgba(16,18,28,0.12)]',
+          'absolute inset-y-0.5 left-0 rounded-[8px] bg-card shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)] dark:bg-ghost',
           placed &&
-            'transition-[transform,width] duration-200 ease-out motion-reduce:transition-none',
+            'transition-[transform,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
           pill === null && 'opacity-0',
         )}
         style={pill ? { transform: `translateX(${pill.left}px)`, width: pill.width } : undefined}

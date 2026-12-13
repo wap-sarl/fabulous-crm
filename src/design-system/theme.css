@@ -1,5 +1,5 @@
-/* Import brand fonts - must be first */
-@import url("https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap");
+/* Brand fonts — must be first. The system font (SF Pro) is used on Apple devices; Inter elsewhere. */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap");
 
 @import "tailwindcss";
@@ -7,83 +7,172 @@
 
 @plugin "@tailwindcss/typography";
 
-/* Dark mode is class-driven only; no `.dark` class is ever applied, so the
-   `dark:` utilities left in components stay inert instead of following the
-   OS media query with light-theme variables. */
+/* Dark mode is class-driven: `useTheme` puts `.dark` on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Scan shared packages for class names */
 @source "./**/*.{ts,tsx}";
 
-:root {
-  --background: #f6f7f9;
-  --foreground: #14161c;
+/* Light appearance; `.light-scope` pins authored content (email, landing page and form previews) to it inside a dark app. */
+:root,
+.light-scope,
+.dark .light-scope {
+  color-scheme: light;
+  --background: #f2f2f7;
+  --foreground: #1d1d1f;
   --card: #ffffff;
-  --card-foreground: #3a3f4a;
+  --card-foreground: #3a3a3c;
   --popover: #ffffff;
-  --popover-foreground: #3a3f4a;
-  --primary: #5b50f5;
+  --popover-foreground: #3a3a3c;
+  --primary: #007aff;
   --primary-foreground: #ffffff;
-  --primary-strong: #4b41e0;
-  --primary-soft: #eeedfe;
-  --secondary: #f1f2f5;
-  --secondary-foreground: #14161c;
-  --muted: #f2f3f5;
-  --muted-foreground: #8a909c;
-  --accent: #f4f5f7;
-  --accent-foreground: #14161c;
-  --destructive: #d23b3f;
+  /* Derived from --primary so a brand colour set at runtime keeps its shades in both appearances. */
+  --primary-strong: color-mix(in oklab, var(--primary) 80%, black);
+  --primary-soft: color-mix(in oklab, var(--primary) 12%, transparent);
+  --secondary: rgba(118, 118, 128, 0.12);
+  --secondary-foreground: #1d1d1f;
+  --muted: rgba(118, 118, 128, 0.12);
+  --muted-foreground: #6e6e73;
+  --accent: rgba(118, 118, 128, 0.08);
+  --accent-foreground: #1d1d1f;
+  --destructive: #d70015;
   --destructive-foreground: #ffffff;
-  --destructive-soft: #fbe9e9;
-  --success: #0c8a43;
+  --destructive-soft: color-mix(in oklab, var(--destructive) 12%, transparent);
+  --success: #1a7f37;
   --success-foreground: #ffffff;
-  --success-soft: #e3f6ec;
-  --warning: #b4740a;
+  --success-soft: color-mix(in oklab, var(--success) 14%, transparent);
+  --warning: #a05a00;
   --warning-foreground: #ffffff;
-  --warning-soft: #fcf1dd;
-  --info: #1d6be0;
+  --warning-soft: color-mix(in oklab, #ff9500 16%, transparent);
+  --info: #0058b8;
   --info-foreground: #ffffff;
-  --info-soft: #e7f0ff;
-  --violet: #6a4bf0;
-  --violet-soft: #efebfe;
-  --border: #eaecf0;
+  --info-soft: color-mix(in oklab, #007aff 12%, transparent);
+  --violet: #5856d6;
+  --violet-soft: color-mix(in oklab, #5856d6 12%, transparent);
+  --border: rgba(60, 60, 67, 0.13);
   /* The border of a card under the pointer, the dots of a canvas. */
-  --border-strong: #dadde4;
-  --input: #e4e7ec;
-  --ring: #5b50f5;
+  --border-strong: rgba(60, 60, 67, 0.22);
+  --input: rgba(60, 60, 67, 0.18);
+  --ring: var(--primary);
 
-  /* Text ramp (Cadence) */
-  --ink: #14161c;
-  --body: #3a3f4a;
-  --soft: #5b6270;
-  --faint: #98a0ad;
-  --placeholder: #a6abb6;
+  /* Text ramp: Apple label / secondaryLabel / tertiaryLabel */
+  --ink: #1d1d1f;
+  --body: #3a3a3c;
+  --soft: #515154;
+  --faint: #6e6e73;
+  --placeholder: #8e8e93;
   /* What is only hinted: the chevron of a row, a dashed outline, a connector. */
-  --ghost: #c8ccd4;
+  --ghost: #c7c7cc;
 
-  --chart-1: #6a4bf0;
-  --chart-2: #12a150;
-  --chart-3: #2e7bff;
-  --chart-4: #0e8a8a;
-  --chart-5: #4b41e0;
+  --chart-1: #007aff;
+  --chart-2: #34c759;
+  --chart-3: #ff9500;
+  --chart-4: #5856d6;
+  --chart-5: #ff2d55;
 
-  --font-sans: Onest, -apple-system, sans-serif;
-  --font-display: Onest, -apple-system, sans-serif;
+  /* Materials: translucent surfaces that blur what is behind them. */
+  --glass: rgba(255, 255, 255, 0.6);
+  --glass-thick: rgba(255, 255, 255, 0.8);
+  --glass-bar: rgba(242, 242, 247, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --scrim: rgba(0, 0, 0, 0.32);
+
+  /* The colour field behind the glass. */
+  --ambient-1: rgba(127, 181, 255, 0.45);
+  --ambient-2: rgba(199, 184, 255, 0.45);
+  --ambient-3: rgba(159, 231, 214, 0.4);
+
+  --scrollbar: rgba(60, 60, 67, 0.25);
+  --scrollbar-hover: rgba(60, 60, 67, 0.4);
+
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.05);
+  --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.08);
+  --shadow-2xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.1);
+  --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.14);
+  --shadow-2xl: 0 30px 80px rgba(0, 0, 0, 0.2);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0b0b0f;
+  --foreground: #f5f5f7;
+  --card: #1c1c1e;
+  --card-foreground: #d1d1d6;
+  --popover: #2c2c2e;
+  --popover-foreground: #d1d1d6;
+  --primary: #0a84ff;
+  --primary-strong: color-mix(in oklab, var(--primary) 70%, white);
+  --primary-soft: color-mix(in oklab, var(--primary) 22%, transparent);
+  --secondary: rgba(118, 118, 128, 0.24);
+  --secondary-foreground: #f5f5f7;
+  --muted: rgba(118, 118, 128, 0.24);
+  --muted-foreground: #98989d;
+  --accent: rgba(118, 118, 128, 0.18);
+  --accent-foreground: #f5f5f7;
+  --destructive: #ff453a;
+  --destructive-soft: color-mix(in oklab, var(--destructive) 22%, transparent);
+  --success: #30d158;
+  --success-soft: color-mix(in oklab, var(--success) 20%, transparent);
+  --warning: #ffb340;
+  --warning-soft: color-mix(in oklab, #ff9f0a 22%, transparent);
+  --info: #64d2ff;
+  --info-soft: color-mix(in oklab, #0a84ff 22%, transparent);
+  --violet: #7d7aff;
+  --violet-soft: color-mix(in oklab, #5e5ce6 24%, transparent);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --input: rgba(255, 255, 255, 0.14);
+
+  --ink: #f5f5f7;
+  --body: #d1d1d6;
+  --soft: #aeaeb2;
+  --faint: #98989d;
+  --placeholder: #8e8e93;
+  --ghost: #48484a;
+
+  --chart-1: #0a84ff;
+  --chart-2: #30d158;
+  --chart-3: #ff9f0a;
+  --chart-4: #5e5ce6;
+  --chart-5: #ff375f;
+
+  --glass: rgba(44, 44, 46, 0.55);
+  --glass-thick: rgba(44, 44, 46, 0.75);
+  --glass-bar: rgba(28, 28, 30, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --scrim: rgba(0, 0, 0, 0.55);
+
+  --ambient-1: rgba(10, 132, 255, 0.28);
+  --ambient-2: rgba(94, 92, 230, 0.3);
+  --ambient-3: rgba(100, 210, 255, 0.12);
+
+  --scrollbar: rgba(255, 255, 255, 0.2);
+  --scrollbar-hover: rgba(255, 255, 255, 0.35);
+
+  --shadow-card: 0 20px 50px rgba(0, 0, 0, 0.35);
+  --shadow-card-hover: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --shadow-2xl: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --radius: 10px;
-
-  --shadow-card: 0 1px 2px rgba(16, 18, 28, 0.04);
-  --shadow-card-hover: 0 4px 14px rgba(16, 18, 28, 0.07);
-  --shadow-2xs: 0 1px 2px rgba(16, 18, 28, 0.04);
-  --shadow-xs: 0 1px 2px rgba(16, 18, 28, 0.04);
-  --shadow-sm: 0 1px 2px rgba(16, 18, 28, 0.06);
-  --shadow: 0 1px 2px rgba(16, 18, 28, 0.06), 0 1px 3px rgba(16, 18, 28, 0.05);
-  --shadow-md: 0 4px 14px rgba(16, 18, 28, 0.07);
-  --shadow-lg: 0 8px 24px rgba(16, 18, 28, 0.09);
-  --shadow-xl: 0 12px 32px rgba(16, 18, 28, 0.12);
-  --shadow-2xl: 0 16px 48px rgba(16, 18, 28, 0.16);
+  --radius: 12px;
 
   --tracking-normal: 0em;
   --spacing: 0.25rem;
@@ -173,24 +262,82 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* The ambient colour field the glass surfaces blur; fixed, behind everything. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(40vw 40vw at 0% 0%, var(--ambient-1), transparent 70%),
+      radial-gradient(36vw 36vw at 100% 45%, var(--ambient-2), transparent 70%),
+      radial-gradient(32vw 32vw at 45% 110%, var(--ambient-3), transparent 70%);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
   ::-webkit-scrollbar {
     width: 11px;
     height: 11px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #dcdfe6;
+    background: var(--scrollbar);
     border-radius: 8px;
     border: 3px solid transparent;
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #c4c8d2;
+    background: var(--scrollbar-hover);
     background-clip: content-box;
   }
 
   input::placeholder,
   textarea::placeholder {
     color: var(--placeholder);
+  }
+}
+
+/* Materials. `glass` for cards and panels, `glass-thick` for menus and dialogs (text-heavy, must stay legible), `glass-bar` for sidebars and toolbars. */
+@utility glass {
+  background-color: var(--glass);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--shadow-card);
+}
+@utility glass-thick {
+  background-color: var(--glass-thick);
+  backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--shadow-xl);
+}
+@utility glass-bar {
+  background-color: var(--glass-bar);
+  backdrop-filter: blur(30px) saturate(180%);
+}
+
+/* No blur, or the person asked for less transparency: the same surfaces, opaque. */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass,
+  .glass-thick,
+  .glass-bar {
+    background-color: var(--card);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-thick,
+  .glass-bar {
+    background-color: var(--card);
+    backdrop-filter: none;
+  }
+  body::before {
+    display: none;
   }
 }
 

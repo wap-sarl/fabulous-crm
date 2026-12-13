@@ -36,7 +36,7 @@ const DEFAULT_PLACEHOLDERS: Record<AddressFieldKey, string> = {
 
 /** Shared base classes — kept in sync with `input.tsx`. */
 const INPUT_BASE =
-  'flex h-9.5 w-full rounded-lg border border-input bg-card px-3 py-2 text-base placeholder:text-placeholder focus-visible:outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary-soft disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
+  'flex h-9 w-full rounded-[10px] border border-transparent bg-secondary text-ink px-3 py-2 text-base placeholder:text-placeholder focus-visible:outline-none focus-visible:bg-card focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
 
 interface AddressInputProps {
   value: AddressValue;

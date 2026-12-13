@@ -5,7 +5,7 @@ import { Button, type ButtonProps } from './button';
 const iconButtonVariants = cva('rounded-lg text-faint hover:text-body', {
   variants: {
     variant: {
-      default: 'hover:bg-[#EEF0F3]',
+      default: 'hover:bg-accent',
       primary: 'text-primary-strong hover:bg-primary-soft hover:text-primary-strong',
       secondary: 'text-soft hover:bg-accent hover:text-ink',
       destructive: 'text-destructive hover:bg-destructive-soft hover:text-destructive',

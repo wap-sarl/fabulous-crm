@@ -29,10 +29,11 @@ test('a page or a feature paints with the tokens of the theme, never with a colo
 
 test('a token a class names is a token the theme defines', () => {
   const theme = readFileSync(join(ROOT, 'src/design-system/theme.css'), 'utf8');
-  const root = theme.slice(theme.indexOf(':root {'), theme.indexOf('@theme inline'));
+  const root = theme.slice(theme.indexOf(':root'), theme.indexOf('@theme inline'));
   const classes = theme.slice(theme.indexOf('@theme inline'));
   for (const token of ['violet', 'violet-soft', 'border-strong', 'ghost']) {
-    expect(root).toMatch(new RegExp(`--${token}: #[0-9a-f]{6};`));
+    // Light and dark each define it: a hex, an rgba or a mix of the accent.
+    expect(root.match(new RegExp(`--${token}: [^;]+;`, 'g'))).toHaveLength(2);
     expect(classes).toContain(`--color-${token}: var(--${token});`);
   }
 });
