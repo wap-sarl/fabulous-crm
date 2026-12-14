@@ -24,6 +24,8 @@ export interface ApiRoute {
   pattern: string;
   /** Scope(s) the key must hold; absent on `/me`. */
   scope?: ApiScope | ApiScope[];
+  /** A POST that only reads (search): no write budget, no idempotency. */
+  readOnly?: true;
   handler: (ctx: ActionCtx, req: ApiRequest) => Promise<ApiResult>;
 }
 
@@ -75,7 +77,9 @@ export function paginationOptsOf(url: URL): { numItems: number; cursor: string |
   return { numItems, cursor: url.searchParams.get('cursor') };
 }
 
-/** A garbage `?cursor=` throws with runtime-specific wording: any non-API error with a cursor is the cursor. */
+/** A garbage `?cursor=` (or a search body's `after`) throws with runtime-specific wording: any non-API error with a cursor is the cursor. */
 export const isCursorError = (error: unknown, req: ApiRequest): boolean =>
   error instanceof Error &&
-  (/cursor/i.test(error.message) || req.url.searchParams.get('cursor') !== null);
+  (/cursor/i.test(error.message) ||
+    req.url.searchParams.get('cursor') !== null ||
+    typeof (req.body as { after?: unknown } | undefined)?.after === 'string');

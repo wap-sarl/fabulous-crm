@@ -114,10 +114,6 @@ async function handle(ctx: ActionCtx, request: Request, method: Method): Promise
 
   const budget = await consumeRateLimit(ctx, 'apiRequest', key.keyId);
   if (!budget.ok) return rateLimited(budget.retryAfterMs);
-  if (method !== 'GET') {
-    const writes = await consumeRateLimit(ctx, 'apiWrite', key.keyId);
-    if (!writes.ok) return rateLimited(writes.retryAfterMs);
-  }
   const refusal = await extensions.beforeApiRequest(ctx, key, method);
   if (refusal) {
     return toResponse(errorResult(refusal.status, refusal.code, refusal.message, refusal.details));
@@ -133,6 +129,10 @@ async function handle(ctx: ActionCtx, request: Request, method: Method): Promise
   if (missing) {
     return toResponse(errorResult(403, 'missing_scope', `This key lacks the ${missing} scope.`));
   }
+  if (method !== 'GET' && !route.readOnly) {
+    const writes = await consumeRateLimit(ctx, 'apiWrite', key.keyId);
+    if (!writes.ok) return rateLimited(writes.retryAfterMs);
+  }
 
   let body: unknown;
   let rawBody = '';
@@ -147,7 +147,8 @@ async function handle(ctx: ActionCtx, request: Request, method: Method): Promise
   const req: ApiRequest = { key, url, params, body };
 
   // Idempotency-Key: a retried POST replays the first answer instead of writing twice.
-  const idempotencyKey = method === 'POST' ? request.headers.get('idempotency-key') : null;
+  const idempotencyKey =
+    method === 'POST' && !route.readOnly ? request.headers.get('idempotency-key') : null;
   if (idempotencyKey === null) return toResponse(await runHandler(ctx, route, req));
   if (idempotencyKey.length === 0 || idempotencyKey.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
     return toResponse(
