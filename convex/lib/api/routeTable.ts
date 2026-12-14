@@ -21,6 +21,7 @@ import {
   errorResult,
   paginationOptsOf,
 } from './http';
+import { parseSearch } from './search';
 
 // Routes
 
@@ -110,6 +111,20 @@ export const ROUTES: ApiRoute[] = [
     },
   },
 
+  {
+    method: 'POST',
+    pattern: 'contacts/search',
+    scope: 'contacts:read',
+    readOnly: true,
+    handler: async (ctx, { body }) =>
+      ok(
+        await ctx.runQuery(
+          internal.features.api.search.internal.searchContacts,
+          parseSearch('contacts', body),
+        ),
+      ),
+  },
+
   // Companies
   {
     method: 'GET',
@@ -168,6 +183,20 @@ export const ROUTES: ApiRoute[] = [
     },
   },
 
+  {
+    method: 'POST',
+    pattern: 'companies/search',
+    scope: 'companies:read',
+    readOnly: true,
+    handler: async (ctx, { body }) =>
+      ok(
+        await ctx.runQuery(
+          internal.features.api.search.internal.searchCompanies,
+          parseSearch('companies', body),
+        ),
+      ),
+  },
+
   // Deals
   {
     method: 'GET',
@@ -224,6 +253,20 @@ export const ROUTES: ApiRoute[] = [
       await ctx.runMutation(w.deleteDeal, { apiKeyId: key._id, id: params.id });
       return noContent;
     },
+  },
+
+  {
+    method: 'POST',
+    pattern: 'deals/search',
+    scope: 'deals:read',
+    readOnly: true,
+    handler: async (ctx, { body }) =>
+      ok(
+        await ctx.runQuery(
+          internal.features.api.search.internal.searchDeals,
+          parseSearch('deals', body),
+        ),
+      ),
   },
 
   // Activities

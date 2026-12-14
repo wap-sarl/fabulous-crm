@@ -949,9 +949,9 @@ et sa révocation sont journalisées dans `auditLogs` (`entityType: 'apiKey'`).
 | Ressource | Routes | Portées |
 |---|---|---|
 | Sonde | `GET /me` (nom, portées, expiration de la clé) | n'importe quelle clé valide |
-| Contacts (leads) | `GET /contacts[?email=]`, `GET /contacts/:id`, `POST /contacts`, `POST /contacts/upsert`, `PATCH /contacts/:id`, `DELETE /contacts/:id` | `contacts:read` / `contacts:write` |
-| Entreprises | `GET /companies[?domain=]`, `GET /companies/:id`, `POST`, `PATCH`, `DELETE` | `companies:read` / `companies:write` |
-| Transactions | `GET /deals[?leadId=]`, `GET /deals/:id`, `POST`, `PATCH`, `DELETE` | `deals:read` / `deals:write` |
+| Contacts (leads) | `GET /contacts[?email=]`, `GET /contacts/:id`, `POST /contacts/search`, `POST /contacts`, `POST /contacts/upsert`, `PATCH /contacts/:id`, `DELETE /contacts/:id` | `contacts:read` / `contacts:write` |
+| Entreprises | `GET /companies[?domain=]`, `GET /companies/:id`, `POST /companies/search`, `POST`, `PATCH`, `DELETE` | `companies:read` / `companies:write` |
+| Transactions | `GET /deals[?leadId=]`, `GET /deals/:id`, `POST /deals/search`, `POST`, `PATCH`, `DELETE` | `deals:read` / `deals:write` |
 | Activités | `GET /activities[?leadId=]`, `GET /activities/:id`, `POST`, `PATCH`, `DELETE` | `activities:read` / `activities:write` |
 | Listes | `GET /lists`, `GET /lists/:id/members` | `lists:read` (+ `contacts:read` pour les membres, qui sont des contacts complets) |
 | Propriétés | `GET /properties?entityType=lead\|company\|deal\|activity` | `properties:read` |
@@ -970,6 +970,37 @@ de champ interne. Les fiches supprimées (soft delete) sont invisibles partout.
   `nextCursor: null`, ne pas se fier à la taille de la page.
 - Tri par date de création décroissante. Ce n'est pas un mécanisme de
   synchronisation incrémentale (prévu avec les webhooks sortants).
+
+### Recherche
+
+`POST /{contacts|companies|deals}/search`, sur le modèle de la recherche CRM de
+HubSpot, en lecture (portée `:read`, ni budget d'écriture ni idempotence) :
+
+```json
+{ "query": "dupont",
+  "filterGroups": [{ "filters": [
+    { "propertyName": "lifecycleStage", "operator": "EQ", "value": "customer" },
+    { "propertyName": "<id de propriété>", "operator": "GTE", "value": 10 } ] }],
+  "limit": 50, "after": null }
+```
+
+- Les groupes sont combinés en OU, les filtres d'un groupe en ET (5 groupes,
+  6 filtres par groupe, 18 en tout au plus). `propertyName` est un champ standard
+  ou l'id d'une propriété personnalisée de l'entité (`unknown_property` sinon).
+- Opérateurs : `EQ`, `NEQ`, `GT`, `GTE`, `LT`, `LTE`, `BETWEEN` (`value` et
+  `highValue` inclusifs), `IN` / `NOT_IN` (`values`, chaînes uniquement),
+  `HAS_PROPERTY`, `NOT_HAS_PROPERTY`, `CONTAINS_TOKEN` (sous-chaîne, sans casse).
+  Les valeurs gardent leur type JSON (un nombre s'envoie en nombre) ; une valeur
+  vide est refusée (`invalid_search`). `email` et `domain` sont comparés en
+  minuscules.
+- `query` passe par l'index de recherche plein texte (contacts, entreprises) ou
+  le titre (transactions). Réponse et pagination comme les listes, `after`
+  portant le `nextCursor` précédent : les filtres s'évaluent en parcourant au plus
+  2000 fiches par appel, une page peut donc revenir courte, voire vide, avec un
+  curseur.
+- Non pris en charge : `sorts`, `properties`, `total` (refusés en
+  `invalid_fields`), `NOT_CONTAINS_TOKEN`, la recherche d'activités, le filtre sur
+  `updatedAt`.
 
 ### Écriture
 

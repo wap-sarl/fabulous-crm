@@ -117,7 +117,7 @@ export const abandonIdempotentRequest = internalMutation({
   },
 });
 
-const page = <T, U>(
+export const page = <T, U>(
   result: { page: T[]; isDone: boolean; continueCursor: string },
   map: (doc: T) => U,
 ) => ({

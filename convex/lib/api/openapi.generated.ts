@@ -252,6 +252,51 @@ export const openapiDocument: Record<string, unknown> = {
         },
       },
     },
+    '/contacts/search': {
+      post: {
+        tags: ['Contacts'],
+        operationId: 'searchContacts',
+        summary: 'Search contacts',
+        description:
+          "HubSpot-style search: `filterGroups` are OR'ed, the filters of a group AND'ed,\n`query` is a free-text search. `propertyName` is a standard field (`firstName`, `lastName`, `email`, `phone`, `comment`, `lifecycleStage`, `ownerIds`, `isRedFlagged`, `marketingConsent`, `companyId`, `createdAt`, `leadScore`, `lastActivityAt`, `lastEmailOpenAt`, `emailOpenCount`, `lastEmailClickAt`, `emailClickCount`, `lastFormSubmissionAt`, `formSubmissionCount`, `lastPageViewAt`, `pageViewCount`) or a\ncustom property definition id (see `GET /properties`). Read-only: it counts against\nthe request budget, not the write budget, and ignores `Idempotency-Key`. Newest first,\nor by relevance when `query` is set on contacts and companies.\n",
+        'x-scopes': ['contacts:read'],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/SearchRequest',
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description:
+              'A page of matches. Filters are evaluated while scanning, at most 2000 records a\ncall: a page may be short, even empty, with a non-null `nextCursor`. Pass it as\n`after` until `nextCursor` is `null`.\n',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ContactPage',
+                },
+              },
+            },
+          },
+          '400': {
+            $ref: '#/components/responses/BadRequest',
+          },
+          '401': {
+            $ref: '#/components/responses/Unauthorized',
+          },
+          '403': {
+            $ref: '#/components/responses/Forbidden',
+          },
+          '429': {
+            $ref: '#/components/responses/RateLimited',
+          },
+        },
+      },
+    },
     '/contacts/{id}': {
       parameters: [
         {
@@ -459,6 +504,51 @@ export const openapiDocument: Record<string, unknown> = {
           },
           '422': {
             $ref: '#/components/responses/UnprocessableEntity',
+          },
+          '429': {
+            $ref: '#/components/responses/RateLimited',
+          },
+        },
+      },
+    },
+    '/companies/search': {
+      post: {
+        tags: ['Companies'],
+        operationId: 'searchCompanies',
+        summary: 'Search companies',
+        description:
+          "HubSpot-style search: `filterGroups` are OR'ed, the filters of a group AND'ed,\n`query` is a free-text search. `propertyName` is a standard field (`name`, `domain`, `country`, `website`, `sector`, `headcount`, `createdAt`) or a\ncustom property definition id (see `GET /properties`). Read-only: it counts against\nthe request budget, not the write budget, and ignores `Idempotency-Key`. Newest first,\nor by relevance when `query` is set on contacts and companies.\n",
+        'x-scopes': ['companies:read'],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/SearchRequest',
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description:
+              'A page of matches. Filters are evaluated while scanning, at most 2000 records a\ncall: a page may be short, even empty, with a non-null `nextCursor`. Pass it as\n`after` until `nextCursor` is `null`.\n',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/CompanyPage',
+                },
+              },
+            },
+          },
+          '400': {
+            $ref: '#/components/responses/BadRequest',
+          },
+          '401': {
+            $ref: '#/components/responses/Unauthorized',
+          },
+          '403': {
+            $ref: '#/components/responses/Forbidden',
           },
           '429': {
             $ref: '#/components/responses/RateLimited',
@@ -674,6 +764,51 @@ export const openapiDocument: Record<string, unknown> = {
           },
           '422': {
             $ref: '#/components/responses/UnprocessableEntity',
+          },
+          '429': {
+            $ref: '#/components/responses/RateLimited',
+          },
+        },
+      },
+    },
+    '/deals/search': {
+      post: {
+        tags: ['Deals'],
+        operationId: 'searchDeals',
+        summary: 'Search deals',
+        description:
+          "HubSpot-style search: `filterGroups` are OR'ed, the filters of a group AND'ed,\n`query` is a free-text search. `propertyName` is a standard field (`title`, `amount`, `currency`, `status`, `stageKey`, `stageTags`, `ownerIds`, `expectedCloseDate`, `createdAt`) or a\ncustom property definition id (see `GET /properties`). Read-only: it counts against\nthe request budget, not the write budget, and ignores `Idempotency-Key`. Newest first,\nor by relevance when `query` is set on contacts and companies.\n",
+        'x-scopes': ['deals:read'],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/SearchRequest',
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description:
+              'A page of matches. Filters are evaluated while scanning, at most 2000 records a\ncall: a page may be short, even empty, with a non-null `nextCursor`. Pass it as\n`after` until `nextCursor` is `null`.\n',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/DealPage',
+                },
+              },
+            },
+          },
+          '400': {
+            $ref: '#/components/responses/BadRequest',
+          },
+          '401': {
+            $ref: '#/components/responses/Unauthorized',
+          },
+          '403': {
+            $ref: '#/components/responses/Forbidden',
           },
           '429': {
             $ref: '#/components/responses/RateLimited',
@@ -1203,7 +1338,7 @@ export const openapiDocument: Record<string, unknown> = {
     responses: {
       BadRequest: {
         description:
-          'Invalid request. `code` is `invalid_json`, `invalid_body`, `field_required` (with\n`details.field`), `invalid_fields` (with `details.path`), `read_only_field`,\n`unknown_property`, `invalid_limit`, `invalid_cursor`, `invalid_idempotency_key`, or a\nbackend validation code such as `invalid_owner`, `invalid_address`,\n`unknown_lifecycle_stage`, `unknown_stage`, `invalid_deal`.\n',
+          'Invalid request. `code` is `invalid_json`, `invalid_body`, `field_required` (with\n`details.field`), `invalid_fields` (with `details.path`), `read_only_field`,\n`unknown_property`, `invalid_search`, `invalid_limit`, `invalid_cursor`, `invalid_idempotency_key`, or a\nbackend validation code such as `invalid_owner`, `invalid_address`,\n`unknown_lifecycle_stage`, `unknown_stage`, `invalid_deal`.\n',
         content: {
           'application/json': {
             schema: {
@@ -1679,6 +1814,104 @@ export const openapiDocument: Record<string, unknown> = {
           },
           customProperties: {
             $ref: '#/components/schemas/CustomPropertiesPatch',
+          },
+        },
+      },
+      SearchRequest: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          query: {
+            type: 'string',
+            description:
+              'Free text over name, email, phone and company name (contacts), name, domain and\nregistration number (companies), title (deals).\n',
+          },
+          filterGroups: {
+            type: 'array',
+            maxItems: 5,
+            description: "OR'ed; at most 6 filters per group and 18 in all.",
+            items: {
+              type: 'object',
+              required: ['filters'],
+              properties: {
+                filters: {
+                  type: 'array',
+                  minItems: 1,
+                  maxItems: 6,
+                  description: "AND'ed.",
+                  items: {
+                    $ref: '#/components/schemas/SearchFilter',
+                  },
+                },
+              },
+            },
+          },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 100,
+            default: 50,
+          },
+          after: {
+            type: ['string', 'null'],
+            description: "The previous page's `nextCursor`.",
+          },
+        },
+      },
+      SearchFilter: {
+        type: 'object',
+        required: ['propertyName', 'operator'],
+        description:
+          'Values keep their JSON type (numbers as numbers); dates are ISO strings or epoch ms.\n`EQ`, `NEQ`, `GT`, `GTE`, `LT`, `LTE`, `CONTAINS_TOKEN` take `value`; `BETWEEN` takes\n`value` and `highValue` (inclusive); `IN` and `NOT_IN` take `values`, strings only;\n`HAS_PROPERTY` and `NOT_HAS_PROPERTY` take none. `EQ` is exact and case-sensitive,\nexcept on `email` and `domain`, which are matched lowercased; `CONTAINS_TOKEN` is a\ncase-insensitive substring. An empty value is refused (`invalid_search`).\n',
+        properties: {
+          propertyName: {
+            type: 'string',
+          },
+          operator: {
+            type: 'string',
+            enum: [
+              'EQ',
+              'NEQ',
+              'GT',
+              'GTE',
+              'LT',
+              'LTE',
+              'BETWEEN',
+              'IN',
+              'NOT_IN',
+              'HAS_PROPERTY',
+              'NOT_HAS_PROPERTY',
+              'CONTAINS_TOKEN',
+            ],
+          },
+          value: {
+            oneOf: [
+              {
+                type: 'string',
+              },
+              {
+                type: 'number',
+              },
+              {
+                type: 'boolean',
+              },
+            ],
+          },
+          highValue: {
+            oneOf: [
+              {
+                type: 'string',
+              },
+              {
+                type: 'number',
+              },
+            ],
+          },
+          values: {
+            type: 'array',
+            items: {
+              type: 'string',
+            },
           },
         },
       },
