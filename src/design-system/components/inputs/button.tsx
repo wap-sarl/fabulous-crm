@@ -6,12 +6,12 @@ import { cn } from '../../theme/utils';
 import { Spinner } from '../feedback/spinner';
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-all cursor-pointer disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-primary-soft focus-visible:ring-[3px] aria-invalid:ring-destructive/20 aria-invalid:border-destructive",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-sm font-semibold transition-[transform,background-color,box-shadow,filter,color] duration-150 active:scale-[0.97] cursor-pointer disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 aria-invalid:ring-destructive/20 aria-invalid:border-destructive",
   {
     variants: {
       variant: {
         fill: '',
-        outline: 'border border-input bg-card',
+        outline: 'border border-input bg-card/60',
         ghost: '',
         link: 'underline-offset-4 hover:underline cursor-pointer',
       },
@@ -22,7 +22,7 @@ const buttonVariants = cva(
         neutral: '',
       },
       size: {
-        default: 'h-9.5 px-4 py-2 has-[>svg]:px-3',
+        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
         lg: 'h-10 rounded-lg px-6 has-[>svg]:px-4',
@@ -38,34 +38,34 @@ const buttonVariants = cva(
         variant: 'fill',
         color: 'default',
         class:
-          'bg-linear-135 from-primary to-primary-strong text-primary-foreground shadow-[0_2px_6px_var(--primary-soft)] hover:brightness-105',
+          'bg-primary text-primary-foreground shadow-[0_4px_14px_color-mix(in_oklab,var(--primary)_35%,transparent)] hover:brightness-110',
       },
       {
         variant: 'fill',
         color: 'secondary',
-        class: 'bg-secondary text-secondary-foreground hover:bg-[#E8EAEE]',
+        class: 'bg-secondary text-secondary-foreground hover:bg-border-strong',
       },
       {
         variant: 'fill',
         color: 'destructive',
         class:
-          'bg-destructive-soft text-destructive hover:bg-[#F8DCDC] focus-visible:ring-destructive/20',
+          'bg-destructive-soft text-destructive hover:brightness-95 focus-visible:ring-destructive/30',
       },
       {
         variant: 'fill',
         color: 'neutral',
-        class: 'bg-muted text-soft hover:bg-[#E8EAEE] hover:text-ink',
+        class: 'bg-muted text-soft hover:bg-border-strong hover:text-ink',
       },
       // outline
       {
         variant: 'outline',
         color: 'default',
-        class: 'text-body hover:bg-[#F7F8FA]',
+        class: 'text-body hover:bg-accent',
       },
       {
         variant: 'outline',
         color: 'secondary',
-        class: 'text-soft hover:bg-[#F7F8FA]',
+        class: 'text-soft hover:bg-accent',
       },
       {
         variant: 'outline',
@@ -76,13 +76,13 @@ const buttonVariants = cva(
       {
         variant: 'outline',
         color: 'neutral',
-        class: 'text-faint hover:bg-[#F7F8FA] hover:text-body',
+        class: 'text-faint hover:bg-accent hover:text-body',
       },
       // ghost
       {
         variant: 'ghost',
         color: 'default',
-        class: 'text-primary-strong hover:bg-primary-soft/60',
+        class: 'text-primary-strong hover:bg-primary-soft',
       },
       {
         variant: 'ghost',

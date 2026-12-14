@@ -42,7 +42,7 @@ function TableRow({
     <tr
       ref={ref}
       className={cn(
-        'border-b border-[#F3F4F6] transition-colors hover:bg-[#FAFAFB] data-[state=selected]:bg-primary-soft/40',
+        'border-b border-border transition-colors hover:bg-primary-soft/40 data-[state=selected]:bg-primary-soft',
         className,
       )}
       {...props}
@@ -59,7 +59,7 @@ function TableHead({
     <th
       ref={ref}
       className={cn(
-        'h-11 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wide text-faint [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+        'h-10 px-4 text-left align-middle text-xs font-semibold text-faint [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
         className,
       )}
       {...props}

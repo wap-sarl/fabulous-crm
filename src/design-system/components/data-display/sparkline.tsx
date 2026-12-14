@@ -17,9 +17,7 @@ function Sparkline({
   className,
 }: SparklineProps) {
   if (points.length < 2) {
-    return (
-      <span className={cn('text-[11px] text-[#C4C8D2]', className)}>Pas encore de données</span>
-    );
+    return <span className={cn('text-[11px] text-faint', className)}>Pas encore de données</span>;
   }
 
   const max = Math.max(...points, 1);

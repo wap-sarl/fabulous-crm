@@ -60,7 +60,7 @@ function Calendar({
           defaultClassNames.dropdowns,
         ),
         dropdown_root: cn(
-          'relative has-focus:border-primary border border-input shadow-xs has-focus:ring-primary-soft has-focus:ring-[3px] rounded-lg',
+          'relative has-focus:border-primary border border-transparent bg-secondary has-focus:ring-primary/25 has-focus:ring-[3px] rounded-[10px]',
           defaultClassNames.dropdown_root,
         ),
         dropdown: cn('absolute bg-popover inset-0 opacity-0', defaultClassNames.dropdown),

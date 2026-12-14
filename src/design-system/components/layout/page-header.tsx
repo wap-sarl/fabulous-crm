@@ -50,7 +50,7 @@ function PageHeader({
     return (
       <div
         className={cn(
-          'flex flex-wrap items-center gap-3 border-b border-[#EEF0F3] bg-card px-5 py-[18px] sm:px-7',
+          'glass-bar sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b px-5 py-4 sm:px-7',
           className,
         )}
         {...props}
@@ -60,7 +60,7 @@ function PageHeader({
             type="button"
             onClick={onBack}
             aria-label="Retour"
-            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-input bg-card text-faint transition-colors hover:bg-[#F7F8FA] hover:text-body"
+            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-secondary text-primary transition-[background-color,transform] duration-150 hover:bg-border-strong active:scale-95"
           >
             <ArrowLeft className="size-4" />
           </button>
@@ -69,7 +69,7 @@ function PageHeader({
         {/* A fixed basis: whether the row wraps depends on the width and the actions, never on what the subtitle holds. */}
         <div className="min-w-0 flex-[1_1_12rem]">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="truncate text-xl font-bold tracking-[-0.02em] text-ink">{title}</h1>
+            <h1 className="truncate text-[22px] font-bold tracking-[-0.02em] text-ink">{title}</h1>
             {titleExtra}
           </div>
           {subtitleLine('text-[13px]/5')}
@@ -81,13 +81,13 @@ function PageHeader({
 
   return (
     <div
-      className={cn('flex flex-wrap items-end justify-between gap-3 pb-4 pt-6', className)}
+      className={cn('flex flex-wrap items-end justify-between gap-4 pb-5 pt-7', className)}
       {...props}
     >
       {/* A fixed basis: whether the row wraps depends on the width and the actions, never on what the subtitle holds. */}
       <div className="min-w-0 flex-[1_1_12rem]">
-        <h1 className="text-[23px] font-bold tracking-[-0.02em] text-ink">{title}</h1>
-        {subtitleLine('text-[13.5px]/5')}
+        <h1 className="text-[34px]/[41px] font-bold tracking-[-0.02em] text-ink">{title}</h1>
+        {subtitleLine('text-[15px]/5')}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>}
     </div>
