@@ -9,6 +9,7 @@ import {
   asIdentity,
   createTestConvex,
   pinClock,
+  runAfter,
   runDue,
   seedConfig,
   seedEmployee,
@@ -197,8 +198,8 @@ describe('the inbox', () => {
       }),
     );
     await asCamille.mutation(api.features.notifications.mutations.markAllRead, {});
-    // The fan-out, scheduled first, delivers a moment later (running the timers moves the clock on); the batch then reads only what was there at the click.
-    await runDue(t);
+    // The fan-out, scheduled first, delivers a moment after the click; the batch then reads only what was there at the click. The clock is moved on by hand: a pinned clock does not move by itself (Bun 1.5).
+    await runAfter(t, 1);
     const rows = await inboxOf(t, camille.userId);
     expect(rows.map((r) => [r.kind, r.readAt === undefined])).toEqual([
       ['lead.assigned', false],
