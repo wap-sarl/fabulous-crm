@@ -41,7 +41,7 @@ function subscribe(callback: () => void): () => void {
   };
 }
 
-export function setThemePreference(preference: ThemePreference): void {
+function setThemePreference(preference: ThemePreference): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, preference);
   } catch {

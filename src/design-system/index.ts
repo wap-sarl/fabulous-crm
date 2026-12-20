@@ -2,9 +2,8 @@
 
 // Utilities
 export { cn } from './theme/utils';
-export { spring, exit } from './theme/motion';
-export { useTheme, setThemePreference } from './hooks/useTheme';
-export type { ThemePreference } from './hooks/useTheme';
+export { spring } from './theme/motion';
+export { useTheme } from './hooks/useTheme';
 
 // UI Components - Inputs
 export { Button } from './components/inputs/button';
