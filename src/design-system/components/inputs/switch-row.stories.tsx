@@ -49,7 +49,7 @@ export const LongLabel: Story = {
   play: async ({ canvasElement }) => {
     const row = canvasElement.querySelector('[data-slot="switch-row"]') as HTMLElement;
     const toggle = within(canvasElement).getByRole('switch');
-    await expect(Math.round(toggle.getBoundingClientRect().width)).toBe(32);
+    await expect(Math.round(toggle.getBoundingClientRect().width)).toBe(40);
     await expect(
       Math.round(row.getBoundingClientRect().right - toggle.getBoundingClientRect().right),
     ).toBe(0);
