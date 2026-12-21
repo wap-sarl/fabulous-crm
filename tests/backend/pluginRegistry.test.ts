@@ -25,6 +25,7 @@ const ALLOWED: Record<string, string[]> = {
     'convex/lib/notifications/channels/discord.ts',
     'src/pages/settings/DiscordSettingsPage.tsx',
   ],
+  aircall: ['convex/lib/telephony/aircall.ts', 'src/pages/settings/AircallSettingsPage.tsx'],
 };
 
 function sourcesOf(dir: string): string[] {

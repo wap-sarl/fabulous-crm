@@ -20,6 +20,9 @@ export type NewActivity = {
   dealId?: Id<'deals'>;
   outcome?: string;
   customProperties?: Record<string, PropertyValue>;
+  // When a `done` activity happened, if not now (a call recorded once it ended).
+  completedAt?: number;
+  telephonyCallId?: string;
 };
 
 /** Assert the linked records are live; throws `<entity>_not_found`. */
@@ -65,7 +68,8 @@ export async function createActivityRecord(
     dealId: data.dealId,
     outcome: data.outcome?.trim() || undefined,
     customProperties: data.customProperties,
-    completedAt: status === 'done' ? now : undefined,
+    completedAt: status === 'done' ? (data.completedAt ?? now) : undefined,
+    telephonyCallId: data.telephonyCallId,
     updatedAt: now,
     createdBy: meta.changedBy,
     updatedBy: meta.changedBy,

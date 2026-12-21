@@ -30,6 +30,7 @@ import { LeadRgpdCard } from '../../features/leads/components/LeadRgpdCard';
 import { EntityDealsCard } from '../../features/deals/components/EntityDealsCard';
 import { EntityActivitiesCard } from '../../features/activities/components/EntityActivitiesCard';
 import { LogCallDialog } from '../../features/activities/components/LogCallDialog';
+import { DialButton } from '../../features/telephony/components/DialButton';
 import { LeadTimeline } from '../../features/timeline/components/LeadTimeline';
 import { EntityAttachmentsCard } from '../../features/attachments/components/EntityAttachmentsCard';
 import {
@@ -95,6 +96,7 @@ export function LeadDetailPage() {
         subtitle={[lead.email, lead.phone].filter(Boolean).join(' · ') || 'Aucune coordonnée'}
         actions={
           <>
+            {lead.phone && <DialButton leadId={lead._id} />}
             <Button
               variant="outline"
               onClick={() => setCallOpen(true)}

@@ -36,6 +36,8 @@ export const activityValidator = v.object({
   // What came out of it (call result, meeting notes…), recorded at completion.
   outcome: v.optional(v.string()),
   completedAt: v.optional(v.number()),
+  // The telephony call this activity records, `<plugin>:<the provider's call id>` (features/telephony): a replayed webhook finds it and adds nothing.
+  telephonyCallId: v.optional(v.string()),
   // Admin-defined custom property values, keyed by propertyDefinitions._id.
   customProperties: customPropertiesValidator,
 });

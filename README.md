@@ -248,7 +248,7 @@ workspaces.
   menu ni dans les paramètres, ses fonctions refusent (`plugin_not_installed`) et
   ses adresses publiques répondent 404 ; le désinstaller conserve ses données,
   le réinstaller les retrouve telles quelles. Les plugins : les pages
-  hébergées, Slack et Discord, ci-dessous. Un déploiement neuf n'en a aucun ;
+  hébergées, Slack, Discord et Aircall, ci-dessous. Un déploiement neuf n'en a aucun ;
   un déploiement antérieur aux plugins garde ceux dont il tient des données.
 - **Pages** (plugin) : des pages hébergées par le déploiement (`GET /p/<slug>`,
   servies sous une politique de sécurité stricte, écrite dans le document
@@ -315,6 +315,35 @@ workspaces.
   (*Paramètres → Discord*, droit « paramètres ») explique le salon privé et
   porte les deux réglages de Slack : les noms dans les messages
   (`appConfig.notificationChannels.discord.names`) et « Tester le canal ».
+- **Téléphonie** (tag `telephony`) : un plugin de téléphonie n'apporte que son
+  fournisseur (`TelephonyProvider`, `convex/lib/telephony/types.ts`) : les
+  identifiants qu'il demande, la création et la suppression de son webhook,
+  « composer un numéro » et la lecture de ce webhook en appel terminé. Le cœur
+  (`convex/features/telephony/`) porte le reste sans nommer de fournisseur : la
+  page de connexion (identifiants chiffrés dans `appConfig.telephony.<plugin>`,
+  jamais réaffichés, droit « paramètres »), le bouton « Appeler » sur la fiche
+  d'un contact (le premier plugin de téléphonie installé et connecté, le numéro
+  en E.164, la visibilité de l'appelant respectée, `DEV_WHITELIST_PHONES`
+  appliquée comme aux SMS), la route `POST /webhooks/telephony/<plugin>` (404
+  plugin non connecté, 401 jeton faux, 200 pour tout événement authentique,
+  même non consigné, plugin désinstallé compris, sinon le fournisseur réessaie
+  puis coupe le webhook et une réinstallation ne le rétablirait pas) et l'activité : un appel terminé devient un `call` fait sur le
+  contact dont c'est le numéro (`leads.dedupe.phone`), attribué à l'employé de
+  même e-mail, avec sens, issue (« Répondu », « Messagerie », « Pas de
+  réponse »), durée de conversation et lien vers l'enregistrement chez le
+  fournisseur ; `activities.telephonyCallId` (`<plugin>:<id>`) fait d'un renvoi
+  un non-événement. Un numéro qu'aucun contact ne porte n'est pas consigné.
+- **Aircall** (plugin, téléphonie) : un administrateur colle sur *Paramètres →
+  Aircall* l'API ID et l'API Token d'une clé API Aircall ; « Connecter » crée
+  chez Aircall le webhook `call.ended` vers ce déploiement (en remplaçant un
+  précédent à la même adresse) et garde son jeton, « Déconnecter » le supprime.
+  « Appeler » met le numéro dans l'application Aircall de l'utilisateur Aircall
+  qui a l'e-mail de l'appelant (`POST /v1/users/:id/dial`), qui lance l'appel ;
+  indisponible dans Aircall, il est invité à s'y rendre disponible. Le lien
+  gardé est la page Aircall de l'enregistrement (derrière la connexion
+  Aircall), pas le MP3, valable une heure. Désinstaller le plugin garde la
+  connexion : les appels ne sont plus consignés, et le sont de nouveau à la
+  réinstallation ; « Déconnecter » supprime le webhook chez Aircall.
 - **Formulaires de capture** (*Paramètres → Formulaires*) : formulaires publics
   composés de champs standard ou de propriétés personnalisées, à intégrer par
   un script (`GET /forms/<id>/embed.js`, l'élément cible par `data-target`,
