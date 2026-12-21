@@ -38,6 +38,15 @@ const PAGES: Record<PluginKey, PluginRoute[]> = {
       ),
     },
   ],
+  aircall: [
+    {
+      path: '/settings/aircall',
+      Page: page(
+        () => import('../../../pages/settings/AircallSettingsPage'),
+        'AircallSettingsPage',
+      ),
+    },
+  ],
 };
 
 /** The routes of each plugin, in the catalogue's order. */

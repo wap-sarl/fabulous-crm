@@ -55,11 +55,17 @@ const publicPlugins = async (t: T) =>
 
 describe('the catalogue', () => {
   test('lists hosted pages as the first plugin, tags what kind of thing each one is, and only keys of the catalogue pass', () => {
-    expect(PLUGINS.map((plugin) => plugin.key)).toEqual(['landing-pages', 'slack', 'discord']);
+    expect(PLUGINS.map((plugin) => plugin.key)).toEqual([
+      'landing-pages',
+      'slack',
+      'discord',
+      'aircall',
+    ]);
     expect(PLUGINS.map((plugin) => plugin.tags)).toEqual([
       ['public-pages'],
       ['discussion-channel'],
       ['discussion-channel'],
+      ['telephony'],
     ]);
     expect(pluginKeySchema.safeParse('landing-pages').success).toBe(true);
     expect(pluginKeySchema.safeParse('quotes').success).toBe(false);
@@ -95,6 +101,16 @@ describe('the catalogue', () => {
         description: PLUGINS[2].description,
         tags: ['discussion-channel'],
         icon: 'MessageCircle',
+        installed: false,
+        publicUrls: [],
+        morePublicUrls: false,
+      },
+      {
+        key: 'aircall',
+        name: 'Aircall',
+        description: PLUGINS[3].description,
+        tags: ['telephony'],
+        icon: 'Phone',
         installed: false,
         publicUrls: [],
         morePublicUrls: false,
@@ -224,6 +240,7 @@ describe('a deployment from before the catalogue', () => {
       { key: 'landing-pages', installed: true },
       { key: 'slack', installed: false },
       { key: 'discord', installed: false },
+      { key: 'aircall', installed: false },
     ]);
 
     await t.mutation(internal.migrations.addPluginsInUse, {});

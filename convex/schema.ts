@@ -385,6 +385,7 @@ const tables = {
     .index('by_lead', ['leadId'])
     .index('by_company', ['companyId'])
     .index('by_deal', ['dealId'])
+    .index('by_telephonyCallId', ['telephonyCallId'])
     .index('by_deletedAt', ['deletedAt']),
 
   propertyDefinitions: defineTable(propertyDefinitionValidator).index('by_entityType', [

@@ -7,6 +7,7 @@ import { connectorConfigValidator } from './connectors';
 import { attachmentsConfigValidator } from './attachments';
 import { lifecycleConfigValidator } from './lifecycle';
 import { notificationChannelSettingsValidator } from './notifications';
+import { telephonySettingsValidator } from './telephony';
 
 /** A custom OIDC issuer: `providerId` rides in the callback path and must never change; only the invite-only gate of convex/auth.ts decides who signs in. */
 export const ssoProviderValidator = v.object({
@@ -122,6 +123,8 @@ export const appConfigValidator = v.object({
   plugins: v.optional(v.array(v.string())),
   // What each plugin's notification channel is set to, by channel key (validators/notifications.ts).
   notificationChannels: v.optional(v.record(v.string(), notificationChannelSettingsValidator)),
+  // The connection of each telephony plugin, by plugin key (validators/telephony.ts).
+  telephony: v.optional(v.record(v.string(), telephonySettingsValidator)),
   updatedAt: v.number(),
   updatedBy: v.optional(v.id('users')),
 });

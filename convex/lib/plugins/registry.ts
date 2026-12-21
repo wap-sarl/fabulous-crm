@@ -4,6 +4,8 @@ import { landingPagesHaveData, publishedPageUrls } from '../landingPages/plugin'
 import { discordChannel } from '../notifications/channels/discord';
 import type { NotificationChannel } from '../notifications/channels/index';
 import { slackChannel } from '../notifications/channels/slack';
+import { aircallTelephony } from '../telephony/aircall';
+import type { TelephonyProvider } from '../telephony/types';
 
 // What the server brings for each plugin of the catalogue, under its key: the core reads this, by tag, and never names a plugin.
 
@@ -15,6 +17,8 @@ export interface PluginContribution {
   hasData?: (ctx: Pick<QueryCtx, 'db'>) => Promise<boolean>;
   /** The public addresses an uninstall closes, up to `limit` and one more when there are more: what the confirmation names. */
   publicUrls?: (ctx: Pick<QueryCtx, 'db'>, limit: number) => Promise<string[]>;
+  /** The provider of a plugin tagged `telephony`: « Appeler » and the calls it records while the plugin is installed and connected. */
+  telephony?: TelephonyProvider;
 }
 
 /** One entry per key of the catalogue: a key without one does not compile. */
@@ -22,6 +26,7 @@ export const PLUGIN_REGISTRY: Record<PluginKey, PluginContribution> = {
   'landing-pages': { hasData: landingPagesHaveData, publicUrls: publishedPageUrls },
   slack: { channel: slackChannel },
   discord: { channel: discordChannel },
+  aircall: { telephony: aircallTelephony },
 };
 
 export const pluginContribution = (key: PluginKey): PluginContribution => PLUGIN_REGISTRY[key];
@@ -38,3 +43,9 @@ export function pluginChannels(): NotificationChannel[] {
 
 /** The keys of the catalogue, for a walk over every plugin. */
 export const pluginKeys = (): PluginKey[] => PLUGINS.map((plugin) => plugin.key);
+
+/** The telephony provider of a plugin, or null when the key is no telephony plugin of the catalogue. */
+export function pluginTelephony(key: string): TelephonyProvider | null {
+  const plugin = pluginsTagged('telephony').find((p) => p.key === key);
+  return plugin ? (PLUGIN_REGISTRY[plugin.key as PluginKey].telephony ?? null) : null;
+}
