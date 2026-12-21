@@ -337,9 +337,10 @@ workspaces.
   Aircall* l'API ID et l'API Token d'une clé API Aircall ; « Connecter » crée
   chez Aircall le webhook `call.ended` vers ce déploiement (en remplaçant un
   précédent à la même adresse) et garde son jeton, « Déconnecter » le supprime.
-  « Appeler » met le numéro dans l'application Aircall de l'utilisateur Aircall
-  qui a l'e-mail de l'appelant (`POST /v1/users/:id/dial`), qui lance l'appel ;
-  indisponible dans Aircall, il est invité à s'y rendre disponible. Le lien
+  « Appeler » lance l'appel dans Aircall Workspace (ordinateur) de
+  l'utilisateur Aircall qui a l'e-mail de l'appelant, depuis son numéro par
+  défaut (`POST /v1/users/:id/calls`) ; hors ligne ou indisponible dans
+  Aircall, il est invité à ouvrir Workspace et à s'y rendre disponible. Le lien
   gardé est la page Aircall de l'enregistrement (derrière la connexion
   Aircall), pas le MP3, valable une heure. Désinstaller le plugin garde la
   connexion : les appels ne sont plus consignés, et le sont de nouveau à la
