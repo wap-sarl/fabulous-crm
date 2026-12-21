@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Spinner } from '@crm/design-system';
+import { motion } from 'motion/react';
+import { Spinner, spring } from '@crm/design-system';
 import { DashboardLayout, ShellFrame, useAuth, usePublicConfig } from '@crm/widgets';
 import type { RoleAccess } from '@crm/lib/backend';
 import { canAccessModule, moduleOfPath } from '../features/access/lib/constants';
@@ -60,16 +61,25 @@ export function DashboardShell() {
       onLogout={logout}
       headerActions={<NotificationsMenu />}
     >
-      {/* The shell stays while the page of the route is being loaded. */}
-      <Suspense
-        fallback={
-          <div className="flex justify-center py-24">
-            <Spinner size="lg" />
-          </div>
-        }
+      {/* Each section rises into place when reached. Enter only: an exit would need the leaving route frozen, which nested layouts (settings) do not survive. */}
+      <motion.div
+        key={currentPath}
+        className="flex min-h-0 flex-1 flex-col"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={spring.gentle}
       >
-        <Outlet />
-      </Suspense>
+        {/* The shell stays while the page of the route is being loaded. */}
+        <Suspense
+          fallback={
+            <div className="flex justify-center py-24">
+              <Spinner size="lg" />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
+      </motion.div>
     </DashboardLayout>
   );
   // The frame owns the viewport's height: what a guard renders above the shell takes its own height, the shell takes the rest.

@@ -8,19 +8,19 @@ interface AuthLayoutProps {
   children: ReactNode;
   title: string;
   subtitle?: string;
-  /** Kept for API compatibility — ignored by the Cadence split layout. */
+  /** Kept for API compatibility — ignored by the centred glass layout. */
   brandingPosition?: 'left' | 'right';
-  /** Kept for API compatibility — ignored by the Cadence split layout. */
+  /** Kept for API compatibility — ignored by the centred glass layout. */
   colorScheme?: ColorScheme;
 }
 
 export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
   const { config } = usePublicConfig();
+  // A glass card over the ambient colour field of the page (theme.css, body::before).
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-card">
-      {/* Form column */}
-      <div className="flex min-h-screen w-full flex-col p-[34px] lg:w-1/2 lg:p-10">
-        <header className="shrink-0">
+    <div className="flex min-h-screen w-full flex-col items-center justify-center overflow-x-hidden px-5 py-10">
+      <main className="glass-thick w-full max-w-[400px] rounded-[28px] px-8 py-9 animate-in fade-in-0 zoom-in-96 duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]">
+        <header className="flex justify-center">
           <Logo
             role="img"
             aria-label={config?.organizationName ?? 'CRM'}
@@ -28,70 +28,13 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
             label={config?.organizationName}
           />
         </header>
-
-        <main className="mx-auto flex w-full max-w-[380px] flex-1 flex-col justify-center py-10">
-          <h1 className="text-[28px] font-bold tracking-[-0.025em] text-ink">{title}</h1>
-          {subtitle && <p className="mt-1.5 text-[14.5px] text-faint">{subtitle}</p>}
-          <div className="mt-8">{children}</div>
-        </main>
-
-        <footer className="shrink-0 font-mono text-[11.5px] text-[#B4B9C2]">
-          © 2026 CRM · RGPD
-        </footer>
-      </div>
-
-      {/* Brand panel — desktop only */}
-      <div
-        className="relative hidden flex-1 overflow-hidden p-14 text-white lg:flex"
-        style={{
-          background:
-            'linear-gradient(155deg, var(--primary), var(--primary-strong) 55%, color-mix(in oklab, var(--primary-strong), #000 32%))',
-        }}
-        aria-hidden="true"
-      >
-        {/* Grid overlay, faded by a radial mask */}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px)',
-            backgroundSize: '42px 42px',
-            maskImage: 'radial-gradient(circle at 30% 30%, black, transparent 70%)',
-            WebkitMaskImage: 'radial-gradient(circle at 30% 30%, black, transparent 70%)',
-          }}
-        />
-        {/* Blurred radial blob */}
-        <div className="absolute -right-20 -top-20 size-80 rounded-full bg-white/20 blur-3xl" />
-
-        <div className="relative z-10 flex max-w-[460px] flex-col justify-center gap-6">
-          <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
-            CRM
-          </p>
-          <h2 className="text-[34px] font-bold leading-tight">
-            Tous vos leads, tous vos messages, toutes vos campagnes — au même endroit.
-          </h2>
-          <p className="text-[15px] text-white/80">
-            Suivez l'activité, lancez des campagnes e-mail et suivez les conversions en temps réel.
-          </p>
-          <svg
-            width="300"
-            height="46"
-            viewBox="0 0 300 46"
-            fill="none"
-            className="mt-2 opacity-90"
-            aria-hidden="true"
-          >
-            <polyline
-              points="0,40 28,34 56,37 84,27 112,30 140,19 168,23 196,13 224,17 252,8 280,11 300,4"
-              stroke="white"
-              strokeWidth="2"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
-      </div>
+        <h1 className="mt-6 text-center text-[26px]/8 font-bold tracking-[-0.015em] text-ink">
+          {title}
+        </h1>
+        {subtitle && <p className="mt-1 text-center text-[15px] text-faint">{subtitle}</p>}
+        <div className="mt-7">{children}</div>
+      </main>
+      <footer className="mt-6 text-xs text-faint">© 2026 CRM, RGPD</footer>
     </div>
   );
 }

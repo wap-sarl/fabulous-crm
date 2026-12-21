@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import { MotionConfig } from 'motion/react';
 import * as ReactDOM from 'react-dom/client';
 import { ConvexProvider, bootstrapPrimaryColor } from '@crm/widgets';
 import App from './app';
@@ -23,8 +24,11 @@ const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
 
 root.render(
   <StrictMode>
-    <ConvexProvider url={convexUrl}>
-      <App />
-    </ConvexProvider>
+    {/* Springs and slides give way to plain fades when the system asks for reduced motion. */}
+    <MotionConfig reducedMotion="user">
+      <ConvexProvider url={convexUrl}>
+        <App />
+      </ConvexProvider>
+    </MotionConfig>
   </StrictMode>,
 );

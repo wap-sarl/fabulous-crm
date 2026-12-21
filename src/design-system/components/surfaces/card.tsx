@@ -15,9 +15,9 @@ function Card({
     <div
       ref={ref}
       className={cn(
-        'rounded-xl border bg-card text-card-foreground shadow-card',
+        'glass rounded-2xl text-card-foreground',
         clickable &&
-          'cursor-pointer transition-all hover:border-border-strong hover:shadow-card-hover',
+          'cursor-pointer transition-[box-shadow,transform] duration-200 hover:shadow-card-hover active:scale-[0.99]',
         className,
       )}
       {...props}

@@ -5,7 +5,7 @@ import { SegmentedControl } from '../../src/design-system/components/navigation/
 
 /** The subtitle's line box: a plain block of one 20px line whatever it holds, the text's size with its line height. */
 const lineOf = (html: string) =>
-  /<div class="mt-0\.5 min-h-5 text-faint text-\[13(?:\.5)?px\]\/5"/.exec(html);
+  /<div class="mt-0\.5 min-h-5 text-faint text-\[(?:13|13\.5|15)px\]\/5"/.exec(html);
 
 describe('the page header while its data loads', () => {
   test('a subtitle on its way keeps its line, with a placeholder, in the same box as the text will take', () => {

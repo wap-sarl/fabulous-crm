@@ -19,7 +19,10 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       ref={ref}
-      className={cn('fixed inset-0 z-50 bg-black/80', className)}
+      className={cn(
+        'fixed inset-0 z-50 bg-(--scrim) backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-150',
+        className,
+      )}
       {...props}
     />
   );
@@ -40,16 +43,16 @@ function DialogContent({
         ref={ref}
         className={cn(
           isMobile
-            ? 'fixed inset-x-0 bottom-0 z-50 grid grid-cols-1 w-full gap-4 border-t bg-card p-6 shadow-lg rounded-t-xl max-h-[85vh] overflow-y-auto overflow-x-hidden data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom data-[state=open]:duration-300 data-[state=closed]:duration-200'
-            : 'fixed left-[50%] top-[50%] z-50 grid grid-cols-1 w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-card p-6 shadow-lg sm:rounded-xl max-h-[85vh] overflow-y-auto overflow-x-hidden',
+            ? 'fixed inset-x-0 bottom-0 z-50 grid grid-cols-1 w-full gap-4 glass-thick p-6 rounded-t-[22px] max-h-[85vh] overflow-y-auto overflow-x-hidden data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom data-[state=open]:duration-400 data-[state=closed]:duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]'
+            : 'fixed left-[50%] top-[50%] z-50 grid grid-cols-1 w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 glass-thick p-6 rounded-[22px] max-h-[85vh] overflow-y-auto overflow-x-hidden data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-96 data-[state=open]:duration-300 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-96 data-[state=closed]:duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]',
           className,
         )}
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute right-4 top-4 cursor-pointer rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+        <DialogPrimitive.Close className="absolute right-4 top-4 flex size-8 cursor-pointer items-center justify-center rounded-full bg-secondary text-soft transition-colors hover:bg-accent hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-soft disabled:pointer-events-none">
           <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
+          <span className="sr-only">Fermer</span>
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPortal>
@@ -77,7 +80,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       ref={ref}
-      className={cn('text-lg font-semibold leading-none tracking-tight', className)}
+      className={cn('text-xl font-bold leading-tight tracking-tight text-ink', className)}
       {...props}
     />
   );

@@ -8,7 +8,9 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@crm/design-system';
-import { Menu, LogOut } from 'lucide-react';
+import { Menu, LogOut, Moon, Sun } from 'lucide-react';
+import { motion } from 'motion/react';
+import { spring, useTheme } from '@crm/design-system';
 import { usePublicConfig } from '../config';
 
 export interface NavItem {
@@ -65,16 +67,41 @@ function NavItemButton({
           onItemClick?.();
         }}
         className={cn(
-          'flex w-full cursor-pointer items-center gap-[11px] rounded-[9px] px-2.5 py-2 text-left text-sm font-semibold transition-colors [&_svg]:size-[18px] [&_svg]:shrink-0',
-          active
-            ? 'bg-primary-soft text-primary-strong'
-            : 'text-soft hover:bg-accent hover:text-ink',
+          'relative flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm font-medium transition-colors duration-200 [&_svg]:size-[18px] [&_svg]:shrink-0',
+          active ? 'text-primary-foreground' : 'text-body hover:bg-accent hover:text-ink',
         )}
       >
+        {/* One pill for the whole list: it slides from the item left to the item reached. */}
+        {active && (
+          <motion.span
+            layoutId="sidebar-active"
+            transition={spring.smooth}
+            aria-hidden="true"
+            className="absolute inset-0 -z-10 rounded-[10px] bg-primary shadow-[0_4px_12px_color-mix(in_oklab,var(--primary)_30%,transparent)]"
+          />
+        )}
         {item.icon}
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
       </a>
     </li>
+  );
+}
+
+/** Light or dark, remembered on this device. */
+function ThemeToggle() {
+  const [theme, setTheme] = useTheme();
+  const dark = theme === 'dark';
+  const label = dark ? 'Apparence claire' : 'Apparence sombre';
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+      aria-label={label}
+      title={label}
+      className="flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-faint transition-colors hover:bg-accent hover:text-ink"
+    >
+      {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    </button>
   );
 }
 
@@ -93,16 +120,14 @@ function SidebarContent({
   const { config } = usePublicConfig();
 
   return (
-    <div className="flex h-full flex-col px-3.5 py-[18px]">
+    <div className="isolate flex h-full flex-col px-3 py-5">
       <div className="flex items-center justify-between gap-2 px-1">
         <Logo src={config?.logoUrl} label={config?.organizationName} />
         {headerActions}
       </div>
 
       <nav className="mt-6 flex min-h-0 flex-1 flex-col">
-        <h3 className="mb-2 px-2.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-placeholder">
-          Espace de travail
-        </h3>
+        <h3 className="mb-1.5 px-3 text-[11px] font-semibold text-faint">Espace de travail</h3>
         <ul className="space-y-0.5">
           {topItems.map((item) => (
             <NavItemButton
@@ -118,7 +143,7 @@ function SidebarContent({
         <div className="mt-auto">
           {bottomItems.length > 0 && (
             <>
-              <div className="my-3 h-px bg-[#EEF0F3]" />
+              <div className="my-3 h-px bg-border" />
               <ul className="space-y-0.5">
                 {bottomItems.map((item) => (
                   <NavItemButton
@@ -136,19 +161,20 @@ function SidebarContent({
       </nav>
 
       {userName && (
-        <div className="mt-4 flex items-center gap-2.5 rounded-[11px] bg-[#F7F8FA] px-2.5 py-2.5">
+        <div className="mt-4 flex items-center gap-2.5 rounded-[14px] border border-border bg-card/60 px-2.5 py-2.5">
           <InitialsAvatar name={userName} size={32} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[13px] font-semibold text-ink">{userName}</div>
             {userEmail && <div className="truncate text-[11.5px] text-faint">{userEmail}</div>}
           </div>
+          <ThemeToggle />
           {onLogout && (
             <button
               type="button"
               onClick={onLogout}
               aria-label="Déconnexion"
               title="Déconnexion"
-              className="flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-faint transition-colors hover:bg-[#EEF0F3] hover:text-destructive"
+              className="flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-faint transition-colors hover:bg-accent hover:text-destructive"
             >
               <LogOut className="size-4" />
             </button>
@@ -229,7 +255,7 @@ export function DashboardLayout({
 
   // Expose layout dimensions as CSS variables for positioned components
   useEffect(() => {
-    document.documentElement.style.setProperty('--sidebar-width', '236px');
+    document.documentElement.style.setProperty('--sidebar-width', '248px');
     return () => {
       document.documentElement.style.removeProperty('--sidebar-width');
     };
@@ -238,7 +264,7 @@ export function DashboardLayout({
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       {/* Desktop sidebar */}
-      <aside className="hidden w-[236px] shrink-0 border-r border-[#EAECF0] bg-card lg:block">
+      <aside className="glass-bar hidden w-[248px] shrink-0 border-r lg:block">
         <SidebarContent
           navItems={navItems}
           currentPath={currentPath}
@@ -275,7 +301,7 @@ export function DashboardLayout({
         {/* Main column */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Slim mobile topbar — the only Sheet trigger */}
-          <header className="flex h-14 shrink-0 items-center justify-between border-b bg-card px-4 lg:hidden">
+          <header className="glass-bar flex h-14 shrink-0 items-center justify-between border-b px-4 lg:hidden">
             <Logo src={config?.logoUrl} label={config?.organizationName} />
             <div className="flex items-center gap-1">
               {headerActions}
