@@ -119,22 +119,39 @@ export const aircallTelephony: TelephonyProvider = {
         message: `Aucun utilisateur Aircall n’a l’adresse ${email}.`,
       });
     }
-    // The number waits in the user's Aircall app: 204, or 405 while they are unavailable or on a call.
-    const response = await aircallFetch(credentials, `/users/${userId}/dial`, {
+    // The line the call goes out on: the user's default number, else the first one they have.
+    const userResponse = await aircallFetch(credentials, `/users/${userId}`);
+    if (refusedKey(userResponse)) throw invalidKey();
+    if (!userResponse.ok)
+      throw new Error(`Aircall GET /users/:id a échoué : ${userResponse.status}`);
+    const { user } = (await userResponse.json()) as {
+      user?: { default_number_id?: number | null; numbers?: { id: number }[] };
+    };
+    const numberId = user?.default_number_id ?? user?.numbers?.[0]?.id;
+    if (numberId === undefined || numberId === null) {
+      throw refusal('telephony_user_without_number', {
+        message: `L’utilisateur Aircall ${email} n’a aucun numéro : attribuez-lui-en un dans Aircall.`,
+      });
+    }
+    // Aircall Workspace (desktop) places the call at once: 204, or 405 while the user is unavailable, offline or on a call.
+    const response = await aircallFetch(credentials, `/users/${userId}/calls`, {
       method: 'POST',
-      body: JSON.stringify({ to }),
+      body: JSON.stringify({ number_id: numberId, to }),
     });
     if (response.ok) return;
     if (response.status === 405) {
       throw refusal('telephony_user_unavailable', {
-        message: 'Ouvrez Aircall et passez-vous disponible, puis réessayez.',
+        message:
+          'Aircall vous voit indisponible : ouvrez Aircall Workspace sur ordinateur, connectez-vous et passez-vous disponible, puis réessayez.',
       });
     }
     if (response.status === 400) {
-      throw refusal('telephony_number_refused', { message: 'Aircall refuse ce numéro.' });
+      throw refusal('telephony_number_refused', {
+        message: 'Aircall refuse ce numéro ou la ligne de l’utilisateur.',
+      });
     }
     if (refusedKey(response)) throw invalidKey();
-    throw new Error(`Aircall POST /users/:id/dial a échoué : ${response.status}`);
+    throw new Error(`Aircall POST /users/:id/calls a échoué : ${response.status}`);
   },
 
   // { resource, event, timestamp, token, data }: the token is the webhook's, given at its creation.

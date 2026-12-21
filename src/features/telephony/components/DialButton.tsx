@@ -5,7 +5,7 @@ import { api, type Id } from '@crm/lib/backend';
 import { Button, toast } from '@crm/design-system';
 import { describeError } from '@crm/lib/errors';
 
-/** « Appeler »: shown while a telephony plugin is connected; the number lands in the caller's app at the provider, where they start the call, and the call comes back as an activity. */
+/** « Appeler »: shown while a telephony plugin is connected; the call starts in the caller's app at the provider, and the call comes back as an activity. */
 export function DialButton({ leadId }: { leadId: Id<'leads'> }) {
   const dialer = useAuthQuery(api.features.telephony.queries.dialer, {});
   const dial = useAuthAction(api.features.telephony.actions.dial);
@@ -15,9 +15,9 @@ export function DialButton({ leadId }: { leadId: Id<'leads'> }) {
     setDialing(true);
     try {
       await dial({ leadId });
-      toast.success(`Numéro envoyé à ${dialer.label} : lancez l’appel dans l’application.`);
+      toast.success(`Appel lancé dans ${dialer.label}.`);
     } catch (e) {
-      toast.error(describeError(e, `${dialer.label} n’a pas pu préparer l’appel.`));
+      toast.error(describeError(e, `${dialer.label} n’a pas pu lancer l’appel.`));
     } finally {
       setDialing(false);
     }

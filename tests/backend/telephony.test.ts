@@ -45,7 +45,10 @@ beforeEach(() => {
         meta: { next_page_link: null },
       });
     }
-    if (url.endsWith('/users/7/dial')) return new Response(null, { status: dialStatus });
+    if (url.endsWith('/users/7')) {
+      return json({ user: { id: 7, default_number_id: 42, numbers: [{ id: 41 }, { id: 42 }] } });
+    }
+    if (url.endsWith('/users/7/calls')) return new Response(null, { status: dialStatus });
     return new Response(null, { status: 404 });
   }) as typeof fetch;
 });
@@ -203,13 +206,13 @@ describe('the telephony webhook', () => {
 });
 
 describe('« Appeler »', () => {
-  test('puts the lead’s number, in E.164, in the Aircall app of the user with the caller’s email', async () => {
+  test('starts the call to the lead’s number, in E.164, from the default line of the Aircall user with the caller’s email', async () => {
     const { as, leadId, connect } = await setup();
     await connect();
     await as.action(api.features.telephony.actions.dial, { leadId });
     const dial = requests.at(-1);
-    expect(dial?.url).toBe('https://api.aircall.io/v1/users/7/dial');
-    expect(dial?.body).toEqual({ to: '+33612345678' });
+    expect(dial?.url).toBe('https://api.aircall.io/v1/users/7/calls');
+    expect(dial?.body).toEqual({ number_id: 42, to: '+33612345678' });
   });
 
   test('says so when the user is not available in Aircall, and when no telephony is connected', async () => {
