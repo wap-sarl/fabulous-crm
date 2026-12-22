@@ -12,7 +12,7 @@ export const importEntityValidator = v.union(
 );
 export type ImportEntity = Infer<typeof importEntityValidator>;
 
-/** Rows handled per scheduled batch; an update writes several documents, so this stays well under the transaction limit. */
+/** Rows handled per scheduled batch to begin with; a batch over a transaction limit is split in two (`markInterrupted`). */
 export const IMPORT_BATCH_SIZE = 200;
 /** Rows sent per upload mutation from the SPA. */
 export const IMPORT_UPLOAD_CHUNK = 500;
@@ -49,6 +49,14 @@ const importJobStatusValidator = v.union(
 );
 export type ImportJobStatus = Infer<typeof importJobStatusValidator>;
 
+/** What to do with a row that meets an existing contact: update it (the file wins), fill only what it lacks (the CRM wins), or create another. */
+export const importDecisionValidator = v.union(
+  v.literal('update'),
+  v.literal('fill'),
+  v.literal('create'),
+);
+export type ImportDecision = Infer<typeof importDecisionValidator>;
+
 /** What the dry run or the run did with the rows so far. */
 const importCountsValidator = v.object({
   created: v.number(),
@@ -76,8 +84,8 @@ export const importJobValidator = v.object({
   mappingId: v.optional(v.id('importMappings')),
   // Leads only: the static list every created or updated contact joins.
   listId: v.optional(v.id('leadLists')),
-  // Leads only: what to do with a row that looks like an existing contact without sharing its email.
-  duplicatePolicy: v.optional(v.union(v.literal('update'), v.literal('create'))),
+  // Leads only: what to do with a row that looks like an existing contact without sharing its email, unless the row has its own decision.
+  duplicatePolicy: v.optional(importDecisionValidator),
   totalRows: v.number(),
   // Rows received so far, in file order; the dry run waits for every one of them.
   uploadedRows: v.number(),
@@ -200,4 +208,6 @@ export const importRowValidator = v.object({
   matchId: v.optional(v.string()),
   matchLabel: v.optional(v.string()),
   reasons: v.optional(v.array(v.string())),
+  // Leads only: the choice made for this row between the dry run and the run.
+  decision: v.optional(importDecisionValidator),
 });

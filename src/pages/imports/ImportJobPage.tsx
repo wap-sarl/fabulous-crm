@@ -14,9 +14,10 @@ import {
   SelectValue,
   Skeleton,
   StatusBadge,
+  cn,
   toast,
 } from '@crm/design-system';
-import { api, type Id } from '@crm/lib/backend';
+import { api, type Id, type ImportDecision } from '@crm/lib/backend';
 import { describeError } from '@crm/lib/errors';
 import { useAuthMutation, useAuthQuery } from '@crm/widgets';
 import { useConvex } from 'convex/react';
@@ -24,7 +25,13 @@ import { usePageTitle } from '../../layouts/DashboardShell';
 import { downloadText, errorRowsCsv } from '../../features/imports/lib/errorCsv';
 import { describeImportError, describeJobError } from '../../features/imports/lib/errorLabels';
 import { IMPORT_SPECS } from '../../features/imports/lib/registry';
-import { JOB_STATUS_LABEL, JOB_STATUS_TONE } from '../../features/imports/lib/importStatus';
+import {
+  DECISION_LABEL,
+  DUPLICATE_DECISIONS,
+  JOB_STATUS_LABEL,
+  JOB_STATUS_TONE,
+  UPDATE_DECISIONS,
+} from '../../features/imports/lib/importStatus';
 import { Stat } from '../../features/imports/components/Stat';
 import { RowList } from '../../features/imports/components/RowList';
 import { dateTimeFormat, numberFormat } from '@crm/lib/format';
@@ -40,7 +47,7 @@ export function ImportJobPage() {
   const resumeJob = useAuthMutation(api.features.imports.mutations.resumeJob);
   const cancelJob = useAuthMutation(api.features.imports.mutations.cancelJob);
   const deleteJob = useAuthMutation(api.features.imports.mutations.deleteJob);
-  const [policy, setPolicy] = useState<'update' | 'create'>('update');
+  const [policy, setPolicy] = useState<ImportDecision>('update');
   const [confirm, setConfirm] = useState<'cancel' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -149,7 +156,7 @@ export function ImportJobPage() {
         }
       />
 
-      <div className="flex flex-col gap-3 px-5 pb-6 sm:px-7">
+      <div className="flex flex-col gap-3 px-5 py-5 sm:px-7">
         {busyStatus && (
           <Card className="space-y-2 p-4">
             <Progress value={job.progress * 100} />
@@ -179,7 +186,7 @@ export function ImportJobPage() {
           </Card>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className={cn('grid gap-3', ran ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
           <Stat label={ran ? 'Créés' : 'À créer'} value={counts.created} />
           <Stat label={ran ? 'Mis à jour' : 'À mettre à jour'} value={counts.updated} />
           {!ran && <Stat label="Doublons probables" value={counts.duplicates} tone="amber" />}
@@ -200,15 +207,21 @@ export function ImportJobPage() {
                   {numberFormat.format(counts.duplicates)} ligne(s) ressemblent à des fiches
                   existantes sans partager leur e-mail.
                 </p>
-                <Select value={policy} onValueChange={(v) => setPolicy(v as 'update' | 'create')}>
+                <Select value={policy} onValueChange={(v) => setPolicy(v as ImportDecision)}>
                   <SelectTrigger className="h-9" data-testid="duplicate-policy">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="update">Mettre à jour les fiches existantes</SelectItem>
-                    <SelectItem value="create">Créer de nouvelles fiches malgré tout</SelectItem>
+                    {DUPLICATE_DECISIONS.map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {DECISION_LABEL[d]}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-soft">
+                  Ce choix vaut pour toutes ces lignes, sauf celles réglées une à une ci-dessous.
+                </p>
               </div>
             )}
           </Card>
@@ -230,10 +243,19 @@ export function ImportJobPage() {
             outcome="duplicate"
             headers={job.headers}
             title="Doublons probables"
+            decisions={DUPLICATE_DECISIONS}
+            defaultDecision={policy}
           />
         )}
         {simulated && counts.updated > 0 && (
-          <RowList jobId={jobId} outcome="update" headers={job.headers} title="Mises à jour" />
+          <RowList
+            jobId={jobId}
+            outcome="update"
+            headers={job.headers}
+            title="Mises à jour"
+            decisions={job.entity === 'lead' ? UPDATE_DECISIONS : undefined}
+            defaultDecision="update"
+          />
         )}
         {counts.errors > 0 && !busyStatus && (
           <RowList

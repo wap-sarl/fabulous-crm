@@ -160,7 +160,7 @@ describe('advanced import', () => {
       [
         { data: { firstName: 'New', lastName: 'Person', email: 'new@example.com' } },
         { data: { firstName: 'Ada', lastName: 'Byron', email: 'ADA@example.com', comment: 'MAJ' } },
-        // Another email, the same phone: a probable duplicate of Bob.
+        // Another email, the same name: a probable duplicate of Bob.
         {
           data: {
             firstName: 'Bob',
@@ -197,7 +197,7 @@ describe('advanced import', () => {
       matchId: known,
       matchLabel: 'Ada Lovelace (ada@example.com)',
     });
-    expect(verdicts[2]).toMatchObject({ matchId: twin, reasons: ['phone', 'same_name'] });
+    expect(verdicts[2]).toMatchObject({ matchId: twin, reasons: ['same_name'] });
     expect(verdicts[3]?.error).toBe('unknown_lifecycle_stage');
     // Nothing was written.
     expect((await t.run((ctx) => ctx.db.get(known)))?.lastName).toBe('Lovelace');
@@ -255,6 +255,109 @@ describe('advanced import', () => {
     const done = await launch(t, as, jobId, 'create');
     expect(done.counts).toEqual({ created: 1, updated: 0, duplicates: 0, errors: 0 });
     expect(await t.run((ctx) => ctx.db.query('leads').collect())).toHaveLength(2);
+  });
+
+  test('contacts: a shared phone alone is no duplicate', async () => {
+    const { t, as } = await setup();
+    await as.mutation(api.features.leads.mutations.createLead, {
+      firstName: 'Bob',
+      lastName: 'Marley',
+      phone: '+33612345678',
+    });
+    const jobId = await upload(as, 'lead', [
+      { data: { firstName: 'Ada', lastName: 'Lovelace', phone: '0612345678' } },
+    ]);
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 1, duplicates: 0 });
+  });
+
+  test('contacts: each row follows its own decision, the others the policy', async () => {
+    const { t, as } = await setup();
+    const names = ['Marley', 'Dylan', 'Seger'];
+    const ids: Id<'leads'>[] = [];
+    for (const lastName of names) {
+      ids.push(
+        await as.mutation(api.features.leads.mutations.createLead, {
+          firstName: 'Bob',
+          lastName,
+          phone: '+33612345678',
+        }),
+      );
+    }
+    const known = await seedLead(t, {
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.com',
+    });
+    const jobId = await upload(as, 'lead', [
+      ...names.map((lastName) => ({
+        data: { firstName: 'Bob', lastName, phone: '0700000000', comment: 'fichier' },
+      })),
+      {
+        data: { firstName: 'A.', lastName: 'Byron', email: 'ada@example.com', comment: 'fichier' },
+      },
+    ]);
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ duplicates: 3, updated: 1 });
+    const rows = await rowsOf(t, jobId);
+    const decide = (i: number, decision: 'update' | 'fill' | 'create') =>
+      as.mutation(api.features.imports.mutations.setRowDecision, { rowId: rows[i]._id, decision });
+    await decide(1, 'fill');
+    await decide(2, 'create');
+    await expect(decide(3, 'create')).rejects.toThrow(/import_decision_not_allowed/);
+    await decide(3, 'fill');
+
+    const done = await launch(t, as, jobId, 'update');
+    expect(done.counts).toEqual({ created: 1, updated: 3, duplicates: 0, errors: 0 });
+    const get = (id: Id<'leads'>) => t.run((ctx) => ctx.db.get(id));
+    expect(await get(ids[0])).toMatchObject({ phone: '0700000000', comment: 'fichier' });
+    expect(await get(ids[1])).toMatchObject({ phone: '+33612345678', comment: 'fichier' });
+    const untouched = await get(ids[2]);
+    expect(untouched?.phone).toBe('+33612345678');
+    expect(untouched?.comment).toBeUndefined();
+    expect(await get(known)).toMatchObject({
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      comment: 'fichier',
+    });
+  });
+
+  test('a postal code that lost its leading zero gets it back', async () => {
+    const { t, as } = await setup();
+    const address = { country: 'FR', streetNumber: '12', street: 'Route De Valbonne', city: 'X' };
+    const jobId = await upload(as, 'lead', [
+      { data: { firstName: 'A', lastName: 'B', address: { ...address, postalCode: '6110' } } },
+      { data: { firstName: 'C', lastName: 'D', address: { ...address, postalCode: '611' } } },
+    ]);
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 1, errors: 1 });
+    await launch(t, as, jobId);
+    const leads = await t.run((ctx) => ctx.db.query('leads').collect());
+    expect(leads.map((l) => l.address?.postalCode)).toEqual(['06110']);
+  });
+
+  test('a batch over a transaction limit is halved until it passes, every row once', async () => {
+    const { t, as } = await setup();
+    const total = IMPORT_BATCH_SIZE * 2 + 50;
+    const rows = Array.from({ length: total }, (_, i) => ({
+      data: { firstName: 'P', lastName: `N${i}`, email: `p${i}@example.com` },
+    }));
+    const jobId = await upload(as, 'lead', rows);
+    await simulate(t, as, jobId);
+    let calls = 0;
+    setExtensionsForTests({
+      beforeLeadCreate: async (_ctx, { count }) => {
+        calls += 1;
+        // The first batch passes, so the split happens part-way through the file.
+        if (calls > 1 && count > IMPORT_BATCH_SIZE / 4) {
+          throw new Error('Too many bytes read in a single function execution (limit: 1 bytes).');
+        }
+      },
+    });
+    const done = await launch(t, as, jobId);
+    setExtensionsForTests(null);
+    expect(done).toMatchObject({ status: 'done', batchSize: IMPORT_BATCH_SIZE / 4 });
+    expect(done.counts).toEqual({ created: total, updated: 0, duplicates: 0, errors: 0 });
+    const emails = (await t.run((ctx) => ctx.db.query('leads').collect())).map((l) => l.email);
+    expect(emails).toHaveLength(total);
+    expect(new Set(emails).size).toBe(total);
   });
 
   test('a batch that throws interrupts the job; the resume takes it up at that batch and creates no duplicate', async () => {

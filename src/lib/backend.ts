@@ -232,6 +232,7 @@ export type {
   ActivityImportRow,
   CompanyImportRow,
   DealImportRow,
+  ImportDecision,
   ImportEntity,
   ImportJobStatus,
   ImportRowOutcome,

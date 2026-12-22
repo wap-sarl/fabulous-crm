@@ -28,11 +28,17 @@ export const runBatch = internalAction({
         });
       }
     } catch (e) {
-      await ctx.runMutation(internal.features.imports.internal.markInterrupted, {
+      const retry = await ctx.runMutation(internal.features.imports.internal.markInterrupted, {
         jobId,
         batch,
         error: errorText(e),
       });
+      if (retry !== null) {
+        await ctx.scheduler.runAfter(0, internal.features.imports.actions.runBatch, {
+          jobId,
+          batch: retry,
+        });
+      }
     }
     return null;
   },
