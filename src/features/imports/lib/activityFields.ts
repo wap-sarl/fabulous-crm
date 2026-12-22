@@ -18,6 +18,7 @@ const TYPES: Record<string, ActivityImportRow['type']> = {
   email: 'email',
   'e-mail': 'email',
   mail: 'email',
+  sms: 'sms',
   note: 'note',
 };
 

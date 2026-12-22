@@ -1,10 +1,13 @@
+import type { Doc, Id } from '../../_generated/dataModel';
 import type { MutationCtx } from '../../_generated/server';
 import type { CampaignEvent, CampaignEventType } from '../../_lib/validators/crm';
 import type { EmailEvent, SmsEvent } from '../../_lib/validators/messaging';
 import type { WorkflowEmailEvent, WorkflowSmsEvent } from '../../_lib/validators/workflows';
 import { applyConsentChoice } from '../consent/choice';
+import { recordSmsStop } from '../consent/smsStop';
 import { insertSystemNote } from '../leads/notes';
 import { BEHAVIOURAL_CAMPAIGN_EVENTS, profilingExcluded, stampLeadSignal } from '../leads/signals';
+import { isNotDeleted } from '../shared/db';
 import { dispatchWorkflowTrigger } from '../workflows/dispatch';
 
 /** Campaign event → workflow trigger event, per channel. Unmapped types don't trigger. */
@@ -146,6 +149,9 @@ const SMS_MARKER: Partial<
   soft_bounce: 'bouncedAt',
 };
 
+// ponytail: the contacts of one number are a household or a switchboard; past fifty, the rest keep their consent.
+const SAME_NUMBER = 50;
+
 /** A STOP (`unsubscribed`, or `blocked`, blacklisted at the provider) revokes the lead's SMS consent; a replay changes nothing, it finds the marker and the consent already set. */
 export async function recordSmsEvent(
   ctx: MutationCtx,
@@ -166,6 +172,10 @@ export async function recordSmsEvent(
       .withIndex('by_smsRecipient', (q) => q.eq('smsRecipient', recipientDigits))
       .order('desc')
       .first();
+  }
+  // Every SMS carries the STOP mention, so a STOP is an opt-out whatever it answers: a campaign, a workflow or a message written from the contact's page.
+  if (args.type === 'unsubscribed' || args.type === 'blocked') {
+    await stopSmsOf(ctx, send?.leadId, recipientDigits);
   }
   if (!send) {
     console.warn(
@@ -188,27 +198,23 @@ export async function recordSmsEvent(
   if (marker && send[marker] === undefined) {
     await ctx.db.patch(send._id, { [marker]: args.eventAt });
   }
+}
 
-  // Every SMS carries the STOP mention, so a STOP on any send is an opt-out, whatever the campaign's type.
-  if (args.type !== 'unsubscribed' && args.type !== 'blocked') return;
-
-  const lead = await ctx.db.get(send.leadId);
-  if (!lead || lead.deletedAt !== undefined) return;
-  if (!lead.marketingConsent.includes('sms')) return;
-
-  // The channel goes, and each SMS type with it; the events, the audit entry and the workflows follow.
-  await applyConsentChoice(
-    ctx,
-    lead,
-    { channels: lead.marketingConsent.filter((channel) => channel !== 'sms') },
-    { source: 'sms_stop' },
-  );
-
-  // So the opt-out is visible in the lead timeline.
-  await insertSystemNote(
-    ctx,
-    lead._id,
-    'Désinscription SMS : le contact a répondu STOP.',
-    Date.now(),
-  );
+/** The live contacts a STOP speaks for: the one the send was for, and those who have the number, which is what the person refused. */
+async function stopSmsOf(
+  ctx: MutationCtx,
+  sentTo: Id<'leads'> | undefined,
+  recipient: string | undefined,
+): Promise<void> {
+  const leads = new Map<Id<'leads'>, Doc<'leads'>>();
+  const target = sentTo ? await ctx.db.get(sentTo) : null;
+  if (target) leads.set(target._id, target);
+  if (recipient) {
+    const sharing = await ctx.db
+      .query('leads')
+      .withIndex('by_dedupe_phone', (q) => q.eq('dedupe.phone', `+${recipient}`))
+      .take(SAME_NUMBER);
+    for (const lead of sharing) leads.set(lead._id, lead);
+  }
+  for (const lead of leads.values()) if (isNotDeleted(lead)) await recordSmsStop(ctx, lead);
 }

@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { employeeQuery, settingsQuery } from '../../_lib/auth';
 import { refusal } from '../../_lib/refusal';
+import { smsStopped } from '../../lib/consent/smsStop';
 import { loadAppConfig } from '../../lib/config/load';
 import { messagingWebhookUrl, pickProvider, usableProviders } from '../../lib/messaging/providers';
 import { pluginMessaging } from '../../lib/plugins/registry';
@@ -22,6 +23,16 @@ export const providers = employeeQuery({
       options: usableProviders(cfg, channel),
     });
     return { email: of('email'), sms: of('sms') };
+  },
+});
+
+/** Whether a STOP keeps this contact from any SMS; false for one the caller cannot see. */
+export const isSmsStopped = employeeQuery({
+  args: { leadId: v.id('leads') },
+  returns: v.boolean(),
+  handler: async (ctx, { leadId }) => {
+    const lead = await ctx.db.get(leadId);
+    return lead !== null && (await smsStopped(ctx, lead));
   },
 });
 

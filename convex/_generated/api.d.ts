@@ -131,6 +131,7 @@ import type * as features_leadLists_queries from "../features/leadLists/queries.
 import type * as features_leads_mutations from "../features/leads/mutations.js";
 import type * as features_leads_queries from "../features/leads/queries.js";
 import type * as features_messaging_actions from "../features/messaging/actions.js";
+import type * as features_messaging_contact from "../features/messaging/contact.js";
 import type * as features_messaging_internal from "../features/messaging/internal.js";
 import type * as features_messaging_queries from "../features/messaging/queries.js";
 import type * as features_messaging_routes from "../features/messaging/routes.js";
@@ -218,6 +219,7 @@ import type * as lib_config_logoImage from "../lib/config/logoImage.js";
 import type * as lib_config_settings from "../lib/config/settings.js";
 import type * as lib_connectors_oauth from "../lib/connectors/oauth.js";
 import type * as lib_consent_choice from "../lib/consent/choice.js";
+import type * as lib_consent_smsStop from "../lib/consent/smsStop.js";
 import type * as lib_consent_token from "../lib/consent/token.js";
 import type * as lib_consent_types from "../lib/consent/types.js";
 import type * as lib_deals_aggregates from "../lib/deals/aggregates.js";
@@ -279,6 +281,7 @@ import type * as lib_retention_purge from "../lib/retention/purge.js";
 import type * as lib_retention_rows from "../lib/retention/rows.js";
 import type * as lib_rgpd_access from "../lib/rgpd/access.js";
 import type * as lib_roles_access from "../lib/roles/access.js";
+import type * as lib_roles_employee from "../lib/roles/employee.js";
 import type * as lib_roles_visibility from "../lib/roles/visibility.js";
 import type * as lib_scoring_score from "../lib/scoring/score.js";
 import type * as lib_security_crypto from "../lib/security/crypto.js";
@@ -451,6 +454,7 @@ declare const fullApi: ApiFromModules<{
   "features/leads/mutations": typeof features_leads_mutations;
   "features/leads/queries": typeof features_leads_queries;
   "features/messaging/actions": typeof features_messaging_actions;
+  "features/messaging/contact": typeof features_messaging_contact;
   "features/messaging/internal": typeof features_messaging_internal;
   "features/messaging/queries": typeof features_messaging_queries;
   "features/messaging/routes": typeof features_messaging_routes;
@@ -538,6 +542,7 @@ declare const fullApi: ApiFromModules<{
   "lib/config/settings": typeof lib_config_settings;
   "lib/connectors/oauth": typeof lib_connectors_oauth;
   "lib/consent/choice": typeof lib_consent_choice;
+  "lib/consent/smsStop": typeof lib_consent_smsStop;
   "lib/consent/token": typeof lib_consent_token;
   "lib/consent/types": typeof lib_consent_types;
   "lib/deals/aggregates": typeof lib_deals_aggregates;
@@ -599,6 +604,7 @@ declare const fullApi: ApiFromModules<{
   "lib/retention/rows": typeof lib_retention_rows;
   "lib/rgpd/access": typeof lib_rgpd_access;
   "lib/roles/access": typeof lib_roles_access;
+  "lib/roles/employee": typeof lib_roles_employee;
   "lib/roles/visibility": typeof lib_roles_visibility;
   "lib/scoring/score": typeof lib_scoring_score;
   "lib/security/crypto": typeof lib_security_crypto;

@@ -358,6 +358,14 @@ workspaces.
   il n'est jamais remplacé ; celui par défaut l'est par le premier qui est prêt.
   Les webhooks suivent le plugin : créés à la connexion, supprimés à la
   déconnexion et à la désinstallation, recréés à la réinstallation.
+- **Écrire à un contact** : « E-mail » et « SMS » sur la fiche, affichés quand un
+  fournisseur est prêt et que le contact a une adresse ou un numéro. Le message
+  part tout de suite et reste sur la fiche en activité faite, au nom de son
+  auteur ; ses remises et ouvertures ne sont pas suivies. Sans consentement
+  marketing, la fenêtre avertit sans bloquer. Après un **STOP**, l'envoi de SMS
+  est refusé par le serveur jusqu'à ce qu'un nouvel accord soit enregistré. Un
+  STOP vaut pour tous les contacts qui portent ce numéro, même sans campagne et
+  même s'ils n'avaient pas donné leur consentement.
 - **Brevo** (plugin, e-mail et SMS) : un administrateur colle une clé API sur
   *Paramètres → Brevo*. « Connecter » crée trois webhooks chez Brevo (e-mail,
   SMS transactionnel et SMS marketing : Brevo classe en marketing un SMS qui

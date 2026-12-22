@@ -8,6 +8,7 @@ import { propertyValueValidator } from '../../_lib/validators/properties';
 import { addressValidator } from '../../schema';
 import { computeChanges, logAudit, updateAuditFields } from '../../lib/audit/log';
 import { mergeConsent } from '../../lib/consent/choice';
+import { insertStopEvent, smsStopped } from '../../lib/consent/smsStop';
 import { isNotDeleted } from '../../lib/shared/db';
 import {
   insertLifecycleHistory,
@@ -155,7 +156,10 @@ export const mergeLeads = employeeMutation({
     }
 
     // Consent: what the merge keeps of each record, with its events (lib/consent/choice.ts).
+    const stopCarried = (await smsStopped(ctx, absorbed)) && !(await smsStopped(ctx, survivor));
     Object.assign(updates, await mergeConsent(ctx, survivor, absorbed));
+    // A STOP follows the person too, after the events of the merge: it is the last word on SMS.
+    if (stopCarried) await insertStopEvent(ctx, survivor, Date.now());
 
     // The objection to profiling follows the person, whichever record survives; the trigger clears the score.
     const objectionCarried =

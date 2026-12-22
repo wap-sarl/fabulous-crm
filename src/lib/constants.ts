@@ -189,6 +189,7 @@ export const ACTIVITY_TYPES: { value: ActivityType; label: string }[] = [
   { value: 'call', label: 'Appel' },
   { value: 'meeting', label: 'Réunion' },
   { value: 'email', label: 'E-mail' },
+  { value: 'sms', label: 'SMS' },
   { value: 'note', label: 'Note' },
 ];
 export const ACTIVITY_TYPE_LABEL: Record<ActivityType, string> = Object.fromEntries(

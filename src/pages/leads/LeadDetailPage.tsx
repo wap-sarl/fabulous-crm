@@ -32,6 +32,7 @@ import { EntityDealsCard } from '../../features/deals/components/EntityDealsCard
 import { EntityActivitiesCard } from '../../features/activities/components/EntityActivitiesCard';
 import { LogCallDialog } from '../../features/activities/components/LogCallDialog';
 import { DialButton } from '../../features/telephony/components/DialButton';
+import { ContactMessageButtons } from '../../features/messaging/components/ContactMessageButtons';
 import { LeadTimeline } from '../../features/timeline/components/LeadTimeline';
 import { EntityAttachmentsCard } from '../../features/attachments/components/EntityAttachmentsCard';
 import {
@@ -99,6 +100,7 @@ export function LeadDetailPage() {
         actions={
           <>
             {lead.phone && <DialButton leadId={lead._id} />}
+            <ContactMessageButtons lead={lead} />
             <Button
               variant="outline"
               onClick={() => setCallOpen(true)}

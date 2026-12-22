@@ -10,6 +10,13 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** A message typed as plain text: its paragraphs and line breaks, and nothing it could inject. */
+export const textToHtml = (text: string): string =>
+  text
+    .split(/\n{2,}/)
+    .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`)
+    .join('\n');
+
 /** Values are HTML-escaped so a recipient's name can never inject markup; the substitution is done here rather than left to the provider on raw HTML. */
 export function renderPlaceholders(
   text: string,
