@@ -550,7 +550,8 @@ workspaces.
   abonnements e-mail que sa case accorde (`subscriptionTypeIds`) : le contact
   créé y est inscrit, et à rien d'autre. Chaque changement écrit un **événement
   de consentement** (`consentEvents`, jamais modifié : type ou canal, de → vers,
-  source, hash de l'adresse IP quand la personne a cliqué elle-même), montré
+  source, hash de l'adresse IP quand la personne a cliqué elle-même, auteur et
+  justificatif quand un employé l'a saisi), montré
   dans le fil du contact (filtre « Consentement »), joint à l'export RGPD, purgé
   avec l'effacement. Une fusion de doublons garde un retrait de canal (un
   événement « out ») sur l'accord de l'autre fiche et le choix le plus récent
@@ -558,10 +559,12 @@ workspaces.
   préférences** `/consent/:token` (public, le jeton est le secret) montre un
   interrupteur par abonnement actif avec sa description et sa base légale, plus
   « Tout désinscrire » ; il enregistre par `POST /consent/<token>` (JSON
-  `{ types: { id: bool }, unsubscribeAll }`), la seule voie d'écriture, qui
+  `{ types: { id: bool }, unsubscribeAll }`), la seule voie d'écriture publique, qui
   hache l'adresse et borne : dix écritures par minute et par jeton, un seau
   global pour les jetons inconnus, mille écritures par heure pour le
-  déploiement. Une **campagne marketing vise un
+  déploiement. Un employé enregistre ce que la personne lui a dit depuis la fiche
+  (« Modifier les consentements », `updateLeadConsent`, source `crm`) : accorder
+  un canal ou un abonnement exige un justificatif, un retrait non. Une **campagne marketing vise un
   abonnement** (`subscriptionTypeId`, un type actif de son canal) : la
   préparation écarte les contacts qui n'y sont pas inscrits quel que soit le
   filtre, le composeur pose la règle « Est inscrit à » pour que le compte
@@ -1049,8 +1052,8 @@ HubSpot, en lecture (portée `:read`, ni budget d'écriture ni idempotence) :
   (`unknown_property`).
 - **Consentement en lecture seule** : `marketingConsent`, `consentSource`,
   `consentUpdatedAt` sont renvoyés mais refusés en écriture
-  (`read_only_field`) — la trace RGPD reste celle de la page de consentement
-  et des formulaires. Idem pour les champs calculés (score, compteurs).
+  (`read_only_field`) — la trace RGPD reste celle de la page de consentement,
+  des formulaires et de la fiche du contact. Idem pour les champs calculés (score, compteurs).
 - `POST /contacts` est une **création stricte** : un contact vivant avec le
   même e-mail (normalisé) renvoie `409 duplicate_email` avec l'`existingId`
   dans `details`. `PATCH` applique la même règle à un changement d'e-mail.

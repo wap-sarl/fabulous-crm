@@ -251,6 +251,8 @@ function present(event: TimelineEvent, lifecycleLabel: (key: string) => string):
         badge: { label: event.channel ? 'Canal' : 'Abonnement', tone: 'gray' },
         detail: joinDetails([
           CONSENT_SOURCE_LABEL[event.source],
+          event.userName,
+          event.note,
           event.fromAddress && 'adresse IP conservée (hachée)',
         ]),
       };

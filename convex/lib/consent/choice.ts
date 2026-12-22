@@ -18,7 +18,14 @@ export type ConsentChoice = {
   unsubscribeAll?: boolean;
 };
 
-export type ConsentOrigin = { source: ConsentSource; ipHash?: string; at?: number };
+/** Where a choice came from: `ipHash` for the person's own click, `userId` and `note` for one an employee recorded. */
+export type ConsentOrigin = {
+  source: ConsentSource;
+  ipHash?: string;
+  userId?: Id<'users'>;
+  note?: string;
+  at?: number;
+};
 
 type Standing = Pick<Doc<'leads'>, 'marketingConsent' | 'subscriptions'>;
 type Change = {
@@ -108,6 +115,7 @@ export async function applyConsentChoice(
     consentUpdatedAt: at,
     consentSource: origin.source,
     updatedAt: at,
+    ...(origin.userId && { updatedBy: origin.userId }),
   });
   if (changes.length === 0) return { changed: false };
 
@@ -117,6 +125,7 @@ export async function applyConsentChoice(
   if (channelChanges) {
     await logAudit({
       ctx,
+      userId: origin.userId,
       entityType: 'lead',
       entityId: lead._id,
       action: 'update',
@@ -225,6 +234,8 @@ async function recordConsentChanges(
       ...change,
       source: origin.source,
       ipHash: origin.ipHash,
+      userId: origin.userId,
+      note: origin.note,
     });
   }
 }

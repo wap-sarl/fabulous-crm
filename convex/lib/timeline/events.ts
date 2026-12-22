@@ -115,4 +115,17 @@ export type TimelineEvent =
       source: ConsentSource;
       /** Whether the address of the click was kept (as a hash). */
       fromAddress: boolean;
+      /** The employee who recorded it, and how the person told them. */
+      userName: string | null;
+      note: string | null;
     });
+
+/** Who signs an audit entry no employee or API key made: the system writer named by `metadata.source`. */
+export const SYSTEM_ACTOR: Record<string, string> = {
+  public_link: 'Lien de préférences',
+  sms_stop: 'Réponse STOP par SMS',
+  email_unsubscribe: 'Désinscription email',
+  tracked_link: 'Lien de campagne',
+  workflow: 'Workflow',
+  form: 'Formulaire public',
+};

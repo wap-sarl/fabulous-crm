@@ -33,6 +33,9 @@ export const consentEventValidator = v.object({
   source: consentSourceValidator,
   // The client address of the person's own click, keyed as the forms key it; none for a change made elsewhere.
   ipHash: v.optional(v.string()),
+  // A change an employee recorded (`crm`): who, and how the person told them.
+  userId: v.optional(v.id('users')),
+  note: v.optional(v.string()),
 });
 
 export type LegalBasis = Infer<typeof legalBasisValidator>;
@@ -40,6 +43,8 @@ export type SubscriptionType = Infer<typeof subscriptionTypeValidator>;
 
 export const subscriptionNameSchema = z.string().trim().min(1).max(80);
 export const subscriptionDescriptionSchema = z.string().trim().max(500);
+export const CONSENT_NOTE_MAX = 500;
+export const consentNoteSchema = z.string().trim().max(CONSENT_NOTE_MAX);
 
 /** Shipped at setup and offered again when the list is empty, all under consent: whether a legitimate interest applies (existing customers, similar offers) is the tenant's to say. */
 export const DEFAULT_SUBSCRIPTION_TYPES: ReadonlyArray<
