@@ -221,7 +221,7 @@ export const deliverSignInCode = internalAction({
 
     const brand = await emailBrandOf(ctx, cfg);
     const params = new URLSearchParams({ email, otp });
-    // Dispatch through the active email provider (Brevo API or SMTP); the sender is resolved inside the action.
+    // Dispatch through the default e-mail provider (a plugin or SMTP); the sender is resolved inside the action.
     await ctx.runAction(internal.features.email.actions.sendProviderEmail, {
       to: email,
       subject: subjectOf(LOGIN_EMAIL, brand),

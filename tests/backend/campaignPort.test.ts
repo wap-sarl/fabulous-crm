@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { HTML_BODY_MAX_BYTES } from '../../convex/_lib/validators/crm';
@@ -9,6 +9,7 @@ import {
   seedConfig,
   seedEmployee,
   type T,
+  seedBrevo,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 16, 10, 0, 0);
@@ -16,20 +17,12 @@ const HOUR = 3_600_000;
 const fn = internal.features.campaigns.internal;
 
 type World = { t: T; as: ReturnType<typeof asIdentity>; leadIds: Id<'leads'>[] };
-
-let savedKey: string | undefined;
 beforeEach(() => {
   pinClock(NOW);
-  savedKey = process.env.BREVO_API_KEY;
-  process.env.BREVO_API_KEY = 'test-brevo-key';
 });
-afterEach(() => {
-  if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-  else process.env.BREVO_API_KEY = savedKey;
-});
-
 async function setup(leads = 3, withoutEmail = 0): Promise<World> {
   const t = createTestConvex();
+  await seedBrevo(t);
   const emp = await seedEmployee(t, { email: 'agent@example.com', role: 'admin' });
   await seedConfig(t);
   const as = asIdentity(t, emp.identity);

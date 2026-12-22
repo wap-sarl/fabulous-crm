@@ -11,10 +11,12 @@ import {
   seedEmployee,
   seedLead,
   setConsentChannels,
+  seedBrevo,
 } from './helpers';
 
 async function setup() {
   const t = createTestConvex();
+  await seedBrevo(t);
   const emp = await seedEmployee(t, { email: 'admin@example.com', role: 'admin' });
   return { t, as: asIdentity(t, emp.identity) };
 }
@@ -125,8 +127,6 @@ describe('extension seam', () => {
   test('beforeSend refuses by throwing at creation, preparation, retry and resend', async () => {
     const { t, as } = await setup();
     // A Brevo key makes the email provider "configured" so createCampaign accepts.
-    const savedKey = process.env.BREVO_API_KEY;
-    process.env.BREVO_API_KEY = 'test-brevo-key';
     try {
       await as.mutation(api.features.leads.mutations.createLead, {
         firstName: 'A',
@@ -307,8 +307,6 @@ describe('extension seam', () => {
       expect(written).toHaveLength(3);
       expect(seen).toEqual(['create:1', 'preparing:1', 'preparing:2', 'preparing:3']);
     } finally {
-      if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-      else process.env.BREVO_API_KEY = savedKey;
     }
   });
 

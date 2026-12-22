@@ -18,12 +18,17 @@ import { leadListMemberCounts } from './lib/leadLists/members';
 import { leadsByLifecycleTrigger, leadsByOwnerTrigger } from './lib/leads/aggregates';
 import { startStatsCount } from './lib/campaigns/stats';
 import { recordedLogoImage } from './lib/config/logoImage';
+import { providerMessageId } from './lib/messaging/providers';
 import { pluginsWithData } from './lib/plugins/installed';
+import { pluginMessaging } from './lib/plugins/registry';
 import { decryptSecret, encryptSecret, isEncryptedSecret } from './lib/security/crypto';
 
 // Online migrations (@convex-dev/migrations): `bunx convex run migrations:run '{"fn":"migrations:<name>"}'`.
 export const migrations = new Migrations<DataModel>(components.migrations);
 export const run = migrations.runner();
+
+/** The one provider there was before the messaging plugins, by its key. */
+const LEGACY_PROVIDER = 'brevo';
 
 type Rewrite = (value: string) => Promise<string>;
 
@@ -56,13 +61,41 @@ async function rewriteSecrets(config: AppConfig, rewrite: Rewrite): Promise<Part
         ),
       }
     : {};
-  if (!config.email) return { auth, ...connectors };
-  const email = { ...config.email };
-  for (const field of ['brevoApiKey', 'brevoWebhookSecret', 'smtpPass'] as const) {
-    const value = config.email[field];
-    if (value !== undefined) email[field] = await rewrite(value);
+  // The connections of the plugins: everything a telephony one keeps, what a messaging one keeps as ciphertext (a field that is no secret stays readable).
+  const all = async (values: Record<string, string>) =>
+    Object.fromEntries(
+      await Promise.all(Object.entries(values).map(async ([k, val]) => [k, await rewrite(val)])),
+    ) as Record<string, string>;
+  const plugins: Partial<AppConfig> = {};
+  if (config.telephony) {
+    plugins.telephony = {};
+    for (const [key, stored] of Object.entries(config.telephony)) {
+      plugins.telephony[key] = {
+        ...stored,
+        credentials: await all(stored.credentials),
+        webhookToken: await rewrite(stored.webhookToken),
+      };
+    }
   }
-  return { auth, email, ...connectors };
+  if (config.messaging) {
+    plugins.messaging = {};
+    for (const [key, stored] of Object.entries(config.messaging)) {
+      const credentials = { ...stored.credentials };
+      for (const field of pluginMessaging(key)?.fields ?? []) {
+        const value = credentials[field.key];
+        if (field.secret && value) credentials[field.key] = await rewrite(value);
+      }
+      plugins.messaging[key] = {
+        ...stored,
+        credentials,
+        webhookToken: await rewrite(stored.webhookToken),
+      };
+    }
+  }
+  if (!config.email) return { auth, ...connectors, ...plugins };
+  const email = { ...config.email };
+  if (email.smtpPass !== undefined) email.smtpPass = await rewrite(email.smtpPass);
+  return { auth, email, ...connectors, ...plugins };
 }
 
 /** Secrets written before SECRETS_KEY existed become ciphertext; already encrypted ones are left alone. */
@@ -186,4 +219,52 @@ export const recount = migrations.runner([
   internal.migrations.countDeals,
   internal.migrations.countActivities,
   internal.migrations.countListMembers,
+]);
+
+// Brevo was part of the core before it was a plugin. These three empty what it left there; its account is connected again from the plugin's page.
+
+/** The old Brevo credentials are forgotten: nothing reads them any more. */
+export const dropLegacySendingConfig = migrations.define({
+  table: 'appConfig',
+  migrateOne: async (_ctx, { email }) =>
+    email && {
+      email: {
+        ...email,
+        brevoApiKey: undefined,
+        brevoWebhookSecret: undefined,
+        brevoSmsSender: undefined,
+      },
+    },
+});
+
+/** A campaign's provider and template under their new names; an e-mail campaign that named no provider went through Brevo, and so did every SMS. */
+export const moveCampaignProviders = migrations.define({
+  table: 'campaigns',
+  migrateOne: async (_ctx, campaign) => {
+    if (campaign.provider !== undefined) return undefined;
+    return {
+      provider: campaign.emailProvider ?? LEGACY_PROVIDER,
+      providerTemplateId: campaign.brevoTemplateId?.toString(),
+      emailProvider: undefined,
+      brevoTemplateId: undefined,
+    };
+  },
+});
+
+/** A send's id under its new name, with its provider, so that the events still to come find it. */
+export const moveSendMessageIds = migrations.define({
+  table: 'campaignSends',
+  migrateOne: async (_ctx, { brevoMessageId }) =>
+    brevoMessageId === undefined
+      ? undefined
+      : {
+          providerMessageId: providerMessageId(LEGACY_PROVIDER, brevoMessageId),
+          brevoMessageId: undefined,
+        },
+});
+
+export const moveToMessagingPlugins = migrations.runner([
+  internal.migrations.dropLegacySendingConfig,
+  internal.migrations.moveCampaignProviders,
+  internal.migrations.moveSendMessageIds,
 ]);

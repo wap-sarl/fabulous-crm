@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { api } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
-import { wrapEmailHtml } from '../../convex/lib/email/brevo';
+import { wrapEmailHtml } from '../../convex/lib/email/render';
 import {
   asIdentity,
   createTestConvex,
@@ -10,6 +10,7 @@ import {
   seedEmployee,
   seedLead,
   type T,
+  brevoConfig,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 1, 9, 0, 0);
@@ -113,7 +114,7 @@ describe('a campaign read with its sends', () => {
     const sent = await insertSend(w, campaignId, leadId, {
       email: 'ada@example.com',
       params: { firstName: 'Ada', lastName: 'Lovelace', oui: 'https://example.com/l/abc' },
-      brevoMessageId: '<m-1@example.com>',
+      providerMessageId: '<m-1@example.com>',
       sentAt: NOW,
       openedAt: NOW + 1,
       clickedAt: NOW + 2,
@@ -180,7 +181,7 @@ describe('a campaign read with its sends', () => {
       leadId,
       email: 'ada@example.com',
       params: { firstName: 'Ada', lastName: 'Lovelace', oui: 'https://example.com/l/abc' },
-      brevoMessageId: '<m-1@example.com>',
+      providerMessageId: '<m-1@example.com>',
       sentAt: NOW,
       openedAt: NOW + 1,
       clickedAt: NOW + 2,
@@ -204,12 +205,15 @@ describe('a campaign read with its sends', () => {
 
   test('an e-mail from a Brevo template shows the number of the template, and nothing of its content; a campaign older than the counters reads zeros', async () => {
     const w = await setup();
-    const campaignId = await insertCampaign(w, { brevoTemplateId: 42, messageType: 'marketing' });
+    const campaignId = await insertCampaign(w, {
+      providerTemplateId: '42',
+      messageType: 'marketing',
+    });
 
     const result = await w.as.query(campaigns.getCampaign, { campaignId });
-    expect(result?.campaign.brevoTemplateId).toBe(42);
+    expect(result?.campaign.providerTemplateId).toBe('42');
     expect(await w.as.query(campaigns.getCampaignStats, { campaignId })).toEqual(zeroStats);
-    expect(result?.messagePreview).toEqual({ channel: 'email', templateId: 42 });
+    expect(result?.messagePreview).toEqual({ channel: 'email', templateId: '42' });
   });
 
   test('a text message campaign shows its text, and its sends the number and what the operator reported', async () => {
@@ -226,7 +230,7 @@ describe('a campaign read with its sends', () => {
       phone: '+33612345678',
       smsRecipient: '33612345678',
       params: { firstName: 'Ada' },
-      brevoMessageId: 'sms-1',
+      providerMessageId: 'sms-1',
       sentAt: NOW,
       deliveredAt: NOW + 1,
       repliedAt: NOW + 2,
@@ -496,7 +500,7 @@ describe('what one recipient received', () => {
       email: 'ada@example.com',
       phone: '+33612345678',
       params,
-      brevoMessageId: '<m-1@example.com>',
+      providerMessageId: '<m-1@example.com>',
       sentAt: NOW,
       openedAt: NOW + 1,
       clickedAt: NOW + 3,
@@ -536,7 +540,7 @@ describe('what one recipient received', () => {
   test('an e-mail from a Brevo template shows the number of the template, and why it failed', async () => {
     const w = await setup();
     const leadId = await seedLead(w.t, {});
-    const campaignId = await insertCampaign(w, { brevoTemplateId: 42 });
+    const campaignId = await insertCampaign(w, { providerTemplateId: '42' });
     const sendId = await insertSend(w, campaignId, leadId, {
       email: 'ada@example.com',
       params: { firstName: 'Ada' },
@@ -547,7 +551,7 @@ describe('what one recipient received', () => {
 
     expect(await w.as.query(campaigns.getCampaignSendPreview, { sendId })).toEqual({
       channel: 'email',
-      templateId: 42,
+      templateId: '42',
       leadName: 'Ada',
       contact: 'ada@example.com',
       status: 'failed',
@@ -647,65 +651,42 @@ describe('what one recipient received', () => {
 });
 
 describe('what the composer may offer', () => {
-  let savedKey: string | undefined;
-  beforeEach(() => {
-    savedKey = process.env.BREVO_API_KEY;
-    delete process.env.BREVO_API_KEY;
-  });
-  afterEach(() => {
-    if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-    else process.env.BREVO_API_KEY = savedKey;
-  });
+  const providers = (w: World) => w.as.query(api.features.messaging.queries.providers, {});
+  const BREVO = { key: 'brevo', label: 'Brevo', templates: true };
+  const SMTP = { key: 'smtp', label: 'SMTP', templates: false };
+  const NONE = { default: null, options: [] };
 
-  const capabilities = (w: World) =>
-    w.as.query(api.features.config.queries.getEmailCapabilities, {});
-
-  test('with no settings and no key, the e-mail goes through Brevo and nothing can be sent', async () => {
+  test('with nothing connected, no channel has a provider; a plugin offers its channels once installed and connected', async () => {
     const w = await setup();
-    expect(await capabilities(w)).toEqual({
-      emailProvider: 'brevo',
-      smsAvailable: false,
-      emailConfigured: false,
-    });
+    expect(await providers(w)).toEqual({ email: NONE, sms: NONE });
+
+    await seedConfig(w.t, brevoConfig('stored-key'));
+    const connected = {
+      email: { default: 'brevo', options: [BREVO] },
+      sms: { default: 'brevo', options: [{ ...BREVO, templates: false }] },
+    };
+    expect(await providers(w)).toEqual(connected);
+
+    await seedConfig(w.t, { plugins: [] });
+    expect(await providers(w)).toEqual({ email: NONE, sms: NONE });
   });
 
-  test('a Brevo key, in the environment or in the settings, opens e-mail and text messages', async () => {
+  test('SMTP is offered beside a plugin once it has a host, for e-mail only, and the settings say which is the default', async () => {
     const w = await setup();
-    process.env.BREVO_API_KEY = 'env-key';
-    expect(await capabilities(w)).toEqual({
-      emailProvider: 'brevo',
-      smsAvailable: true,
-      emailConfigured: true,
-    });
+    await seedConfig(w.t, { email: { provider: 'smtp' } });
+    expect((await providers(w)).email).toEqual(NONE);
 
-    delete process.env.BREVO_API_KEY;
-    await seedConfig(w.t, { email: { provider: 'brevo', brevoApiKey: 'stored-key' } });
-    expect(await capabilities(w)).toEqual({
-      emailProvider: 'brevo',
-      smsAvailable: true,
-      emailConfigured: true,
+    await seedConfig(w.t, {
+      ...brevoConfig('stored-key'),
+      email: { smtpHost: 'smtp.example.com', smtpPort: 587 },
     });
-  });
-
-  test('under SMTP the e-mail needs a host, and text messages still need a Brevo key', async () => {
-    const w = await setup();
-    const configId = await seedConfig(w.t, {
+    expect((await providers(w)).email).toEqual({ default: 'brevo', options: [BREVO, SMTP] });
+    await seedConfig(w.t, {
       email: { provider: 'smtp', smtpHost: 'smtp.example.com', smtpPort: 587 },
     });
-    expect(await capabilities(w)).toEqual({
-      emailProvider: 'smtp',
-      smsAvailable: false,
-      emailConfigured: true,
-    });
-
-    await w.t.run((ctx) =>
-      ctx.db.patch(configId, { email: { provider: 'smtp', brevoApiKey: 'stored-key' } }),
-    );
-    expect(await capabilities(w)).toEqual({
-      emailProvider: 'smtp',
-      smsAvailable: true,
-      emailConfigured: false,
-    });
+    const both = await providers(w);
+    expect(both.email.default).toBe('smtp');
+    expect(both.sms.default).toBe('brevo');
   });
 });
 

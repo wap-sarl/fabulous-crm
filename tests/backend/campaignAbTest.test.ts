@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { readCampaignStats } from '../../convex/lib/campaigns/stats';
@@ -10,6 +10,8 @@ import {
   seedConfig,
   seedEmployee,
   type T,
+  recordEmailEvent,
+  seedBrevo,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 13, 10, 0, 0);
@@ -17,20 +19,12 @@ const HOUR = 3_600_000;
 const fn = internal.features.campaigns.internal;
 
 type World = { t: T; as: ReturnType<typeof asIdentity>; userId: Id<'users'> };
-
-let savedKey: string | undefined;
 beforeEach(() => {
   pinClock(NOW);
-  savedKey = process.env.BREVO_API_KEY;
-  process.env.BREVO_API_KEY = 'test-brevo-key';
 });
-afterEach(() => {
-  if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-  else process.env.BREVO_API_KEY = savedKey;
-});
-
 async function setup(): Promise<World> {
   const t = createTestConvex();
+  await seedBrevo(t);
   const emp = await seedEmployee(t, {
     email: 'agent@example.com',
     role: 'admin',
@@ -191,13 +185,13 @@ describe('an A/B campaign', () => {
       results: batch!.sends.map((s) => ({
         sendId: s.sendId,
         status: 'sent' as const,
-        brevoMessageId: `m-${s.sendId}`,
+        providerMessageId: `m-${s.sendId}`,
       })),
     });
     // Every B opened, one A.
     for (const s of [...of('B'), of('A')[0]]) {
-      await w.t.mutation(fn.recordBrevoEmailEvent, {
-        brevoMessageId: `m-${s._id}`,
+      await recordEmailEvent(w.t, {
+        providerMessageId: `m-${s._id}`,
         type: 'opened',
         eventAt: NOW + HOUR,
       });
@@ -346,7 +340,7 @@ describe('an A/B campaign', () => {
       results: batch!.sends.map((s) => ({
         sendId: s.sendId,
         status: 'sent' as const,
-        brevoMessageId: `m-${s.sendId}`,
+        providerMessageId: `m-${s.sendId}`,
       })),
     });
     pinClock(NOW + 4 * HOUR);
@@ -384,7 +378,7 @@ describe('an A/B campaign', () => {
       metric: 'opens',
     };
     await expect(
-      create({ htmlBody: undefined, subject: undefined, brevoTemplateId: 7, abTest: test }),
+      create({ htmlBody: undefined, subject: undefined, providerTemplateId: '7', abTest: test }),
     ).rejects.toMatchObject({ data: { code: 'ab_test_unavailable' } });
     await expect(create({ abTest: { ...test, subjectB: ' ' } })).rejects.toMatchObject({
       data: { code: 'ab_variant_required' },

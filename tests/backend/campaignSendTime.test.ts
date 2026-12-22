@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { bestOpenHour, nextSlot } from '../../convex/lib/campaigns/sendTime';
@@ -9,6 +9,7 @@ import {
   seedConfig,
   seedEmployee,
   type T,
+  seedBrevo,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 13, 10, 30, 0);
@@ -16,20 +17,12 @@ const HOUR = 3_600_000;
 const fn = internal.features.campaigns.internal;
 
 type World = { t: T; as: ReturnType<typeof asIdentity>; userId: Id<'users'> };
-
-let savedKey: string | undefined;
 beforeEach(() => {
   pinClock(NOW);
-  savedKey = process.env.BREVO_API_KEY;
-  process.env.BREVO_API_KEY = 'test-brevo-key';
 });
-afterEach(() => {
-  if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-  else process.env.BREVO_API_KEY = savedKey;
-});
-
 async function setup(): Promise<World> {
   const t = createTestConvex();
+  await seedBrevo(t);
   const emp = await seedEmployee(t, {
     email: 'agent@example.com',
     role: 'admin',
@@ -127,7 +120,7 @@ describe('an optimised campaign', () => {
     expect(batch?.sends.map((s) => s.email)).toEqual(['calme@example.com']);
     await w.t.mutation(fn.recordSendResults, {
       campaignId,
-      results: [{ sendId: batch!.sends[0].sendId, status: 'sent', brevoMessageId: 'm-1' }],
+      results: [{ sendId: batch!.sends[0].sendId, status: 'sent', providerMessageId: 'm-1' }],
     });
     batch = await w.t.query(fn.getPendingSends, { campaignId });
     expect(batch).toMatchObject({ sends: [], nextAt: Date.UTC(2026, 9, 14, 9, 0, 0) });

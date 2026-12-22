@@ -16,9 +16,11 @@ import aggregateSchema from '../../node_modules/@convex-dev/aggregate/dist/compo
 import betterAuthSchema from '../../node_modules/@convex-dev/better-auth/dist/component/schema';
 import migrationsSchema from '../../node_modules/@convex-dev/migrations/dist/component/schema';
 import rateLimiterSchema from '../../node_modules/@convex-dev/rate-limiter/dist/component/schema';
-import { api, components } from '../../convex/_generated/api';
+import { api, components, internal } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
 import type { MarketingConsentChannel } from '../../convex/_lib/validators/crm';
+import type { EmailEvent } from '../../convex/_lib/validators/messaging';
+import { brevoSmsEventType } from '../../convex/lib/messaging/brevo';
 import { applyConsentChoice } from '../../convex/lib/consent/choice';
 import { leadSearchText } from '../../convex/lib/leads/search';
 import schema from '../../convex/schema';
@@ -110,13 +112,18 @@ async function close(t: T): Promise<void> {
   });
 }
 
-/** The deployment's settings as a fresh install leaves them, with what the test needs on top. */
+/** The deployment's settings as a fresh install leaves them, with what the test needs on top; on settings already there, only what is given changes. */
 export function seedConfig(
   t: T,
   overrides: Partial<WithoutSystemFields<Doc<'appConfig'>>> = {},
 ): Promise<Id<'appConfig'>> {
-  return t.run((ctx) =>
-    ctx.db.insert('appConfig', {
+  return t.run(async (ctx) => {
+    const existing = await ctx.db.query('appConfig').first();
+    if (existing) {
+      await ctx.db.patch(existing._id, overrides);
+      return existing._id;
+    }
+    return await ctx.db.insert('appConfig', {
       organizationName: 'WAP',
       appUrl: 'http://localhost:4202',
       senderEmail: 'crm@example.com',
@@ -124,8 +131,60 @@ export function seedConfig(
       auth: { magicLinkEnabled: true },
       updatedAt: Date.now(),
       ...overrides,
-    }),
-  );
+    });
+  });
+}
+
+export const WEBHOOK_TOKEN = 'test-webhook-secret';
+
+/** The Brevo plugin installed and connected, as the settings keep it: what lets a test send e-mails and SMS. */
+export const brevoConfig = (apiKey = 'test-brevo-key', smsSender = '') => ({
+  plugins: ['brevo'],
+  messaging: {
+    brevo: { credentials: { apiKey, smsSender }, webhookToken: WEBHOOK_TOKEN, connectedAt: 0 },
+  },
+});
+
+export const seedBrevo = (t: T) => seedConfig(t, brevoConfig());
+
+/** An e-mail event as the plugin's webhook records it, under the send's `providerMessageId`. */
+export const recordEmailEvent = (
+  t: Pick<T, 'mutation'>,
+  {
+    providerMessageId,
+    ...event
+  }: Omit<EmailEvent, 'channel' | 'messageId'> & {
+    providerMessageId: string;
+  },
+) =>
+  t.mutation(internal.features.campaigns.internal.recordProviderEvents, {
+    events: [{ channel: 'email', messageId: providerMessageId, ...event }],
+  });
+
+/** The same for a SMS event, from the status Brevo gives; a status it does not know records nothing. */
+export async function recordSmsEvent(
+  t: Pick<T, 'mutation'>,
+  event: {
+    providerMessageId?: string;
+    recipient?: string;
+    reply?: string;
+    msgStatus: string;
+    eventAt: number;
+  },
+): Promise<null> {
+  const type = brevoSmsEventType(event.msgStatus, event.reply);
+  if (!type) return null;
+  return await t.mutation(internal.features.campaigns.internal.recordProviderEvents, {
+    events: [
+      {
+        channel: 'sms',
+        messageId: event.providerMessageId,
+        recipient: event.recipient,
+        type,
+        eventAt: event.eventAt,
+      },
+    ],
+  });
 }
 
 export type SeededEmployee = {

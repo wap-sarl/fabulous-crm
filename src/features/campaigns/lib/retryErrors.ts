@@ -8,8 +8,9 @@ const RETRY_ERRORS: Record<string, string> = {
   send_not_found: 'Envoi introuvable.',
   campaign_not_found: 'Campagne introuvable.',
   email_provider_required:
-    "Aucun fournisseur d'e-mail n'est configuré. Configurez-le dans Paramètres → E-mail.",
-  sms_provider_required: 'Les campagnes SMS nécessitent un compte Brevo configuré.',
+    'Le fournisseur d’e-mail de cet envoi n’est pas prêt. Vérifiez-le dans Paramètres → E-mail & SMS.',
+  sms_provider_required:
+    'Le fournisseur de SMS de cet envoi n’est pas prêt. Vérifiez-le dans Paramètres → Plugins.',
   campaign_not_schedulable: 'Cette campagne est déjà partie : elle ne peut plus être programmée.',
   campaign_not_scheduled: 'Cette campagne n’est pas programmée.',
   campaign_not_sending: 'Cette campagne n’est pas en cours d’envoi.',

@@ -55,7 +55,7 @@ export const SEND_STATUS_TONE: Record<CampaignSendStatus, StatusTone> = Object.f
   SEND_STATUSES.map((s) => [s.value, s.tone]),
 ) as Record<CampaignSendStatus, StatusTone>;
 
-/** Brevo returns a JSON body with `code` and `message`, other providers plain strings; an unknown failure falls back to the provider's text, never lost. */
+/** Some providers return a JSON body with `code` and `message`, others plain strings; an unknown failure falls back to the provider's text, never lost. */
 export function formatSendError(raw: string | undefined | null): string {
   if (!raw) return '';
   let code = '';
@@ -72,10 +72,10 @@ export function formatSendError(raw: string | undefined | null): string {
   const haystack = `${code} ${message}`.toLowerCase();
 
   if (code === 'unauthorized' || haystack.includes('key not found')) {
-    return 'Clé API Brevo invalide ou révoquée — vérifiez Paramètres → E-mail.';
+    return 'Clé API du fournisseur invalide ou révoquée : reconnectez son plugin dans les paramètres.';
   }
   if (code === 'not_enough_credits' || haystack.includes('not enough credit')) {
-    return 'Crédits Brevo insuffisants pour cet envoi.';
+    return 'Crédits insuffisants chez le fournisseur pour cet envoi.';
   }
   if (
     haystack.includes('sender') &&
@@ -83,7 +83,7 @@ export function formatSendError(raw: string | undefined | null): string {
       haystack.includes('not authorized') ||
       haystack.includes('unknown'))
   ) {
-    return 'Expéditeur non validé par Brevo.';
+    return 'Expéditeur non validé par le fournisseur.';
   }
   if (
     haystack.includes('invalid') &&
@@ -189,6 +189,7 @@ export const ACTIVITY_TYPES: { value: ActivityType; label: string }[] = [
   { value: 'call', label: 'Appel' },
   { value: 'meeting', label: 'Réunion' },
   { value: 'email', label: 'E-mail' },
+  { value: 'sms', label: 'SMS' },
   { value: 'note', label: 'Note' },
 ];
 export const ACTIVITY_TYPE_LABEL: Record<ActivityType, string> = Object.fromEntries(

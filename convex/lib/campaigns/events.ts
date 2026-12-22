@@ -1,34 +1,14 @@
+import type { Doc, Id } from '../../_generated/dataModel';
 import type { MutationCtx } from '../../_generated/server';
 import type { CampaignEvent, CampaignEventType } from '../../_lib/validators/crm';
+import type { EmailEvent, SmsEvent } from '../../_lib/validators/messaging';
 import type { WorkflowEmailEvent, WorkflowSmsEvent } from '../../_lib/validators/workflows';
 import { applyConsentChoice } from '../consent/choice';
+import { recordSmsStop } from '../consent/smsStop';
 import { insertSystemNote } from '../leads/notes';
 import { BEHAVIOURAL_CAMPAIGN_EVENTS, profilingExcluded, stampLeadSignal } from '../leads/signals';
+import { isNotDeleted } from '../shared/db';
 import { dispatchWorkflowTrigger } from '../workflows/dispatch';
-
-/** Brevo's payloads vary between snake_case and camelCase, so both spellings are accepted; an unmapped event is acknowledged and dropped. */
-export const BREVO_EMAIL_EVENT_TYPE: Record<string, CampaignEventType> = {
-  delivered: 'delivered',
-  opened: 'opened',
-  unique_opened: 'opened',
-  uniqueOpened: 'opened',
-  click: 'clicked',
-  // The statistics endpoint (the backfill) names the events in the plural.
-  clicks: 'clicked',
-  hardBounces: 'hard_bounce',
-  softBounces: 'soft_bounce',
-  hard_bounce: 'hard_bounce',
-  hardBounce: 'hard_bounce',
-  soft_bounce: 'soft_bounce',
-  softBounce: 'soft_bounce',
-  spam: 'spam',
-  complaint: 'spam',
-  unsubscribed: 'unsubscribed',
-  blocked: 'blocked',
-  invalid: 'invalid',
-  invalid_email: 'invalid',
-  error: 'error',
-};
 
 /** Campaign event → workflow trigger event, per channel. Unmapped types don't trigger. */
 const EMAIL_TRIGGER_EVENT: Partial<Record<CampaignEventType, WorkflowEmailEvent>> = {
@@ -45,7 +25,7 @@ const SMS_TRIGGER_EVENT: Partial<Record<CampaignEventType, WorkflowSmsEvent>> = 
   unsubscribed: 'stop',
 };
 
-/** Brevo retries a webhook with the same event timestamp, so an identical `(type, eventAt)` is a replay and is dropped; workflow triggers fire from here only, and inherit that dedup. */
+/** A provider retries a webhook with the same event timestamp, so an identical `(type, eventAt)` is a replay and is dropped; workflow triggers fire from here only, and inherit that dedup. */
 async function insertCampaignEventIfNew(
   ctx: MutationCtx,
   event: CampaignEvent,
@@ -99,24 +79,18 @@ async function insertCampaignEventIfNew(
   return 'recorded';
 }
 
-/** A Brevo email webhook event is tied to its send by `brevoMessageId`; the send's `openedAt` and `clickedAt` are first-only. */
+/** An e-mail event is tied to its send by the id the provider gave; the send's `openedAt` and `clickedAt` are first-only. */
 export async function recordEmailEvent(
   ctx: MutationCtx,
-  args: {
-    brevoMessageId: string;
-    type: CampaignEventType;
-    eventAt: number;
-    url?: string;
-    reason?: string;
-  },
+  args: Omit<EmailEvent, 'channel'>,
 ): Promise<void> {
   const send = await ctx.db
     .query('campaignSends')
-    .withIndex('by_brevoMessageId', (q) => q.eq('brevoMessageId', args.brevoMessageId))
+    .withIndex('by_providerMessageId', (q) => q.eq('providerMessageId', args.messageId))
     .first();
   if (!send) {
     // Dev-whitelist skips and non-campaign transactional mail land here.
-    console.warn('Brevo email webhook: no campaignSend for messageId', args.brevoMessageId);
+    console.warn('E-mail event: no campaignSend for messageId', args.messageId);
     return;
   }
 
@@ -145,7 +119,7 @@ export async function recordEmailEvent(
     await ctx.db.patch(send._id, { unsubscribedAt: args.eventAt });
   }
 
-  // Brevo's own unsubscribe (its link, or the mailbox's List-Unsubscribe button) is an email opt-out that names no type: the channel goes, and each email type with it, as a STOP does for SMS.
+  // The provider's own unsubscribe (its link, or the mailbox's List-Unsubscribe button) is an email opt-out that names no type: the channel goes, and each email type with it, as a STOP does for SMS.
   const lead = await ctx.db.get(send.leadId);
   if (!lead || lead.deletedAt !== undefined) return;
   if (!lead.marketingConsent.includes('email')) return;
@@ -158,66 +132,36 @@ export async function recordEmailEvent(
   await insertSystemNote(
     ctx,
     lead._id,
-    'Désinscription email : le contact s’est désabonné via Brevo (événement Brevo).',
+    'Désinscription email : le contact s’est désabonné depuis un e-mail (lien du fournisseur ou de sa messagerie).',
     Date.now(),
   );
 }
 
-/** Brevo's `msg_status` as the maps above key it: a reply that starts with STOP is an opt-out even when reported as a plain reply (transactional SMS), and the registration names `unsubscribe` / `blacklisted` stand for the payload values. */
-function normalizeSmsStatus(msgStatus: string, reply?: string): string {
-  const status = msgStatus.toLowerCase();
-  if (status === 'unsubscribe') return 'unsubscribed';
-  if (status === 'blacklisted') return 'bl';
-  if (status === 'replied' && reply && /^\s*stop\b/i.test(reply)) return 'unsubscribed';
-  return status;
-}
-
-/** Brevo SMS webhook `msg_status` values worth logging as campaign events. */
-const SMS_EVENT_TYPE: Record<string, CampaignEventType> = {
-  delivered: 'delivered',
-  replied: 'sms_reply',
-  unsubscribed: 'unsubscribed',
-  bl: 'blocked',
-  hard_bounce: 'hard_bounce',
-  soft_bounce: 'soft_bounce',
-};
-
-/** Brevo SMS `msg_status` → the first-only lifecycle marker it stamps on the send. */
-const SMS_STATUS_MARKER: Record<
-  string,
-  'deliveredAt' | 'repliedAt' | 'unsubscribedAt' | 'bouncedAt'
+/** SMS event → the first-only lifecycle marker it stamps on the send. */
+const SMS_MARKER: Partial<
+  Record<CampaignEventType, 'deliveredAt' | 'repliedAt' | 'unsubscribedAt' | 'bouncedAt'>
 > = {
   delivered: 'deliveredAt',
-  replied: 'repliedAt',
+  sms_reply: 'repliedAt',
   unsubscribed: 'unsubscribedAt',
-  bl: 'unsubscribedAt',
+  blocked: 'unsubscribedAt',
   hard_bounce: 'bouncedAt',
   soft_bounce: 'bouncedAt',
 };
 
-/** A STOP (`unsubscribed`, or `bl` for blacklisted) revokes the lead's SMS consent; a replay changes nothing, it finds the marker and the consent already set. */
+// ponytail: the contacts of one number are a household or a switchboard; past fifty, the rest keep their consent.
+const SAME_NUMBER = 50;
+
+/** A STOP (`unsubscribed`, or `blocked`, blacklisted at the provider) revokes the lead's SMS consent; a replay changes nothing, it finds the marker and the consent already set. */
 export async function recordSmsEvent(
   ctx: MutationCtx,
-  args: {
-    brevoMessageId?: string;
-    recipient?: string;
-    reply?: string;
-    msgStatus: string;
-    eventAt: number;
-  },
+  args: Omit<SmsEvent, 'channel'>,
 ): Promise<void> {
-  const msgStatus = normalizeSmsStatus(args.msgStatus, args.reply);
-  const type = SMS_EVENT_TYPE[msgStatus];
-  if (!type) {
-    console.warn('SMS webhook: ignored status', args.msgStatus);
-    return;
-  }
-
   // The message id first, it is precise; the phone as a fallback, as a STOP arrives with a fresh id that matches no send but always carries the recipient.
-  let send = args.brevoMessageId
+  let send = args.messageId
     ? await ctx.db
         .query('campaignSends')
-        .withIndex('by_brevoMessageId', (q) => q.eq('brevoMessageId', args.brevoMessageId))
+        .withIndex('by_providerMessageId', (q) => q.eq('providerMessageId', args.messageId))
         .first()
     : null;
   const recipientDigits = args.recipient?.replace(/\D/g, '');
@@ -229,10 +173,14 @@ export async function recordSmsEvent(
       .order('desc')
       .first();
   }
+  // Every SMS carries the STOP mention, so a STOP is an opt-out whatever it answers: a campaign, a workflow or a message written from the contact's page.
+  if (args.type === 'unsubscribed' || args.type === 'blocked') {
+    await stopSmsOf(ctx, send?.leadId, recipientDigits);
+  }
   if (!send) {
     console.warn(
-      'SMS webhook: no campaignSend for',
-      args.recipient ? `recipient ${args.recipient}` : `messageId ${args.brevoMessageId}`,
+      'SMS event: no campaignSend for',
+      args.recipient ? `recipient ${args.recipient}` : `messageId ${args.messageId}`,
     );
     return;
   }
@@ -241,36 +189,32 @@ export async function recordSmsEvent(
     campaignId: send.campaignId,
     sendId: send._id,
     leadId: send.leadId,
-    type,
+    type: args.type,
     eventAt: args.eventAt,
   });
 
   // First-only lifecycle marker on the send, powering the SMS campaign metrics.
-  const marker = SMS_STATUS_MARKER[msgStatus];
+  const marker = SMS_MARKER[args.type];
   if (marker && send[marker] === undefined) {
     await ctx.db.patch(send._id, { [marker]: args.eventAt });
   }
+}
 
-  // Every SMS carries the STOP mention, so a STOP on any send is an opt-out, whatever the campaign's type.
-  if (msgStatus !== 'unsubscribed' && msgStatus !== 'bl') return;
-
-  const lead = await ctx.db.get(send.leadId);
-  if (!lead || lead.deletedAt !== undefined) return;
-  if (!lead.marketingConsent.includes('sms')) return;
-
-  // The channel goes, and each SMS type with it; the events, the audit entry and the workflows follow.
-  await applyConsentChoice(
-    ctx,
-    lead,
-    { channels: lead.marketingConsent.filter((channel) => channel !== 'sms') },
-    { source: 'sms_stop' },
-  );
-
-  // So the opt-out is visible in the lead timeline.
-  await insertSystemNote(
-    ctx,
-    lead._id,
-    'Désinscription SMS : le contact a répondu STOP (événement Brevo).',
-    Date.now(),
-  );
+/** The live contacts a STOP speaks for: the one the send was for, and those who have the number, which is what the person refused. */
+async function stopSmsOf(
+  ctx: MutationCtx,
+  sentTo: Id<'leads'> | undefined,
+  recipient: string | undefined,
+): Promise<void> {
+  const leads = new Map<Id<'leads'>, Doc<'leads'>>();
+  const target = sentTo ? await ctx.db.get(sentTo) : null;
+  if (target) leads.set(target._id, target);
+  if (recipient) {
+    const sharing = await ctx.db
+      .query('leads')
+      .withIndex('by_dedupe_phone', (q) => q.eq('dedupe.phone', `+${recipient}`))
+      .take(SAME_NUMBER);
+    for (const lead of sharing) leads.set(lead._id, lead);
+  }
+  for (const lead of leads.values()) if (isNotDeleted(lead)) await recordSmsStop(ctx, lead);
 }

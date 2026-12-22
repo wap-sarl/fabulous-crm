@@ -1,35 +1,21 @@
 'use node';
 
-/** NODE-ONLY (nodemailer): callers hand over a resolved provider and stay blind to Brevo versus SMTP; neither path ever throws. */
+/** NODE-ONLY (nodemailer): callers hand over a resolved provider and stay blind to a plugin versus SMTP; neither path ever throws. */
 
-import type { ResolvedEmailProvider } from '../../lib/email/provider';
-import { sendBrevoEmail } from '../../lib/email/brevo';
+import type { ResolvedEmailProvider } from '../../lib/messaging/providers';
+import type { EmailMessage, SendResult } from '../../lib/messaging/types';
 import { createSmtpTransport, sendSmtpEmail } from '../../lib/email/smtp';
 
-export type EmailMessage = {
-  to: { email: string; name?: string }[];
-  subject: string;
-  htmlContent: string;
-  attachment?: { name: string; content: string }; // content = base64
-};
-
-export type EmailSendResult = {
-  ok: boolean;
-  status: number;
-  error?: string;
-  messageId?: string;
-};
-
-/** For SMTP it holds a pooled transporter: build it once per campaign batch and `close` it after; for Brevo `close` does nothing. */
+/** For SMTP it holds a pooled transporter: build it once per campaign batch and `close` it after; for a plugin `close` does nothing. */
 export type EmailDispatcher = {
-  send: (msg: EmailMessage) => Promise<EmailSendResult>;
+  send: (msg: EmailMessage) => Promise<SendResult>;
   close: () => void;
 };
 
 export function createEmailDispatcher(provider: ResolvedEmailProvider): EmailDispatcher {
-  if (provider.kind === 'brevo') {
+  if ('email' in provider) {
     return {
-      send: (msg) => sendBrevoEmail(provider.apiKey, { ...msg, sender: provider.sender }),
+      send: (msg) => provider.email.send(provider.connection, { ...msg, sender: provider.sender }),
       close: () => {},
     };
   }
@@ -44,7 +30,7 @@ export function createEmailDispatcher(provider: ResolvedEmailProvider): EmailDis
 export async function sendEmail(
   provider: ResolvedEmailProvider,
   msg: EmailMessage,
-): Promise<EmailSendResult> {
+): Promise<SendResult> {
   const dispatcher = createEmailDispatcher(provider);
   try {
     return await dispatcher.send(msg);

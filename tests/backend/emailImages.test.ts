@@ -9,17 +9,18 @@ import {
   seedConfig,
   seedEmployee,
   type T,
+  seedBrevo,
 } from './helpers';
 
 const NOW = Date.parse('2026-10-16T12:00:00Z');
 beforeEach(() => {
   pinClock(NOW);
   // The campaign of the claim test needs an e-mail provider.
-  process.env.BREVO_API_KEY = 'test-brevo-key';
 });
 
 async function setup() {
   const t = createTestConvex();
+  await seedBrevo(t);
   const admin = await seedEmployee(t, { email: 'admin@example.com', role: 'admin' });
   const member = await seedEmployee(t, { email: 'member@example.com', role: 'member' });
   await seedConfig(t);

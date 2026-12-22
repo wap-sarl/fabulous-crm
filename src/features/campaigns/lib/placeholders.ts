@@ -28,7 +28,7 @@ const FIXED_PLACEHOLDERS: PlaceholderItem[] = [
   },
 ];
 
-/** The STOP mention of a SMS, as a chip of the SMS editors; Brevo fills the code. */
+/** The STOP mention of a SMS, as a chip of the SMS editors; the provider fills the code. */
 export const SMS_STOP_PLACEHOLDER: PlaceholderItem = {
   key: 'stop',
   label: 'Mention STOP',

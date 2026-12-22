@@ -13,7 +13,6 @@ import { query } from '../../_generated/server';
 import { settingsQuery, employeeQuery } from '../../_lib/auth';
 import { isSetupComplete } from '../../setup/helpers';
 import { SOCIAL_PROVIDERS } from '../../_lib/socialProviders';
-import { emailPresence } from '../../lib/email/provider';
 import { extensions } from '../../extensions';
 import { loadLifecycleConfig } from '../../lib/leads/lifecycle';
 import {
@@ -133,16 +132,14 @@ export const getAdminConfig = settingsQuery({
         }),
       ),
       email: v.object({
-        provider: v.union(v.literal('brevo'), v.literal('smtp')),
-        hasBrevoApiKey: v.boolean(),
-        hasBrevoWebhookSecret: v.boolean(),
-        brevoSmsSender: v.string(),
+        // The defaults of the settings, '' when nobody chose.
+        provider: v.string(),
+        smsProvider: v.string(),
         smtpHost: v.string(),
         smtpPort: v.union(v.number(), v.null()),
         smtpSecure: v.boolean(),
         smtpUser: v.string(),
         hasSmtpPass: v.boolean(),
-        smsAvailable: v.boolean(),
       }),
     }),
     v.null(),
@@ -203,23 +200,15 @@ export const getAdminConfig = settingsQuery({
           redirectUri: redirectUriOrNull(),
         };
       }),
-      // The presence flags fold in the env fallback, so a deployment not migrated yet reads as configured.
-      email: (() => {
-        const e = cfg.email;
-        const brevo = emailPresence(cfg);
-        return {
-          provider: e?.provider ?? 'brevo',
-          hasBrevoApiKey: brevo.hasBrevoApiKey,
-          hasBrevoWebhookSecret: brevo.hasBrevoWebhookSecret,
-          brevoSmsSender: e?.brevoSmsSender ?? '',
-          smtpHost: e?.smtpHost ?? '',
-          smtpPort: e?.smtpPort ?? null,
-          smtpSecure: e?.smtpSecure ?? false,
-          smtpUser: e?.smtpUser ?? '',
-          hasSmtpPass: (e?.smtpPass?.length ?? 0) > 0,
-          smsAvailable: brevo.smsAvailable,
-        };
-      })(),
+      email: {
+        provider: cfg.email?.provider ?? '',
+        smsProvider: cfg.email?.smsProvider ?? '',
+        smtpHost: cfg.email?.smtpHost ?? '',
+        smtpPort: cfg.email?.smtpPort ?? null,
+        smtpSecure: cfg.email?.smtpSecure ?? false,
+        smtpUser: cfg.email?.smtpUser ?? '',
+        hasSmtpPass: (cfg.email?.smtpPass?.length ?? 0) > 0,
+      },
     };
   },
 });
@@ -228,23 +217,4 @@ export const getLifecycleConfig = employeeQuery({
   args: {},
   returns: lifecycleConfigValidator,
   handler: async (ctx) => await loadLifecycleConfig(ctx),
-});
-
-/** Open to every employee, so nothing secret: the campaign composer uses it to disable the Brevo-only options under SMTP. */
-export const getEmailCapabilities = employeeQuery({
-  args: {},
-  returns: v.object({
-    emailProvider: v.union(v.literal('brevo'), v.literal('smtp')),
-    smsAvailable: v.boolean(),
-    emailConfigured: v.boolean(),
-  }),
-  handler: async (ctx) => {
-    const cfg = await ctx.db.query('appConfig').first();
-    const presence = emailPresence(cfg);
-    return {
-      emailProvider: cfg?.email?.provider ?? 'brevo',
-      smsAvailable: presence.smsAvailable,
-      emailConfigured: presence.emailConfigured,
-    };
-  },
 });

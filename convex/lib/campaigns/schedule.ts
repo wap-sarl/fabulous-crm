@@ -4,7 +4,7 @@ import type { MutationCtx } from '../../_generated/server';
 import { refusal, refusalOf } from '../../_lib/refusal';
 import { SCHEDULE_HORIZON_MS } from '../../_lib/validators/crm';
 import { loadAppConfig } from '../config/load';
-import { assertChannelDeliverable } from '../email/provider';
+import { requireProvider } from '../messaging/providers';
 import { trySend } from '../extensions/gates';
 
 /** A time still to come, within the year. */
@@ -51,7 +51,7 @@ export async function startRefusal(
 ): Promise<string | null> {
   const channel = campaign.channel ?? 'email';
   try {
-    await assertChannelDeliverable(await loadAppConfig(ctx), channel);
+    requireProvider(await loadAppConfig(ctx), channel, campaign.provider);
   } catch (error) {
     return refusalOf(error)?.code ?? 'start_refused';
   }

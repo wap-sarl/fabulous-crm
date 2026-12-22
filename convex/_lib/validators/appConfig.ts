@@ -7,6 +7,7 @@ import { connectorConfigValidator } from './connectors';
 import { attachmentsConfigValidator } from './attachments';
 import { lifecycleConfigValidator } from './lifecycle';
 import { notificationChannelSettingsValidator } from './notifications';
+import { messagingConnectionValidator } from './messaging';
 import { telephonySettingsValidator } from './telephony';
 
 /** A custom OIDC issuer: `providerId` rides in the callback path and must never change; only the invite-only gate of convex/auth.ts decides who signs in. */
@@ -45,11 +46,15 @@ export const socialProviderConfigValidator = v.object({
 
 export type SocialProviderConfig = Infer<typeof socialProviderConfigValidator>;
 
-/** `provider` only routes email: SMS always goes through Brevo once `brevoApiKey` is set; a missing Brevo field falls back to its env var (convex/lib/email/provider.ts). */
+/** The sending settings of the core: SMTP, and which provider each channel goes through when nobody chose (lib/messaging/providers.ts). The plugins keep their own connection in `messaging`. */
 const emailConfigValidator = v.object({
-  provider: v.union(v.literal('brevo'), v.literal('smtp')),
-  brevoApiKey: v.optional(v.string()), // SECRET — also powers SMS + webhooks
-  brevoWebhookSecret: v.optional(v.string()), // SECRET
+  // `smtp` or the key of a plugin tagged `email-provider`; absent, the first that can send.
+  provider: v.optional(v.string()),
+  // The key of a plugin tagged `sms-provider`; absent, the first that can send.
+  smsProvider: v.optional(v.string()),
+  // Legacy, read by nothing: from before Brevo was a plugin, emptied by migrations:moveToMessagingPlugins; dropped once every deployment ran it.
+  brevoApiKey: v.optional(v.string()),
+  brevoWebhookSecret: v.optional(v.string()),
   brevoSmsSender: v.optional(v.string()),
   smtpHost: v.optional(v.string()),
   smtpPort: v.optional(v.number()),
@@ -125,6 +130,8 @@ export const appConfigValidator = v.object({
   notificationChannels: v.optional(v.record(v.string(), notificationChannelSettingsValidator)),
   // The connection of each telephony plugin, by plugin key (validators/telephony.ts).
   telephony: v.optional(v.record(v.string(), telephonySettingsValidator)),
+  // The connection of each messaging plugin, by plugin key (validators/messaging.ts).
+  messaging: v.optional(v.record(v.string(), messagingConnectionValidator)),
   updatedAt: v.number(),
   updatedBy: v.optional(v.id('users')),
 });

@@ -14,9 +14,9 @@ Only the `main` branch and the latest release tag receive security fixes.
 ## Scope
 
 The application code in this repository, including the public REST API under `/api/v1/`
-and the public surfaces (capture forms, consent links, Brevo webhooks, the connectors' OAuth
+and the public surfaces (capture forms, consent links, the plugins' webhooks, the connectors' OAuth
 callback `/connectors/callback`). Third-party services
-(Convex, Brevo) have their own programmes.
+(Convex, Brevo, Aircall) have their own programmes.
 
 ## Connected accounts
 

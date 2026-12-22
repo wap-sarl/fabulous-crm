@@ -4,21 +4,22 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import type { WorkflowNode } from '../../convex/_lib/validators/workflows';
 import { setExtensionsForTests } from '../../convex/extensions';
 import { SCHEDULED_WORK_RETRY_MS } from '../../convex/lib/extensions/types';
-import { createTestConvex, pinClock, seedConfig, seedEmployee, seedLead, type T } from './helpers';
+import {
+  createTestConvex,
+  pinClock,
+  seedConfig,
+  seedEmployee,
+  seedLead,
+  type T,
+  seedBrevo,
+} from './helpers';
 
 const NOW = Date.UTC(2026, 9, 1, 9, 0, 0);
 const EMAIL_API = 'https://api.brevo.com/v3/smtp/email';
 const SMS_API = 'https://api.brevo.com/v3/transactionalSMS/sms';
 const HOOK = 'https://hook.example.com/crm';
 
-const ENV = [
-  'BREVO_API_KEY',
-  'BREVO_SMS_SENDER',
-  'DEV_WHITELIST_EMAILS',
-  'DEV_WHITELIST_PHONES',
-  'SITE_URL',
-  'CRM_APP_URL',
-] as const;
+const ENV = ['DEV_WHITELIST_EMAILS', 'DEV_WHITELIST_PHONES', 'SITE_URL', 'CRM_APP_URL'] as const;
 let saved: Record<string, string | undefined> = {};
 const realFetch = globalThis.fetch;
 /** What the providers and the webhook received, and what they answer next. */
@@ -29,7 +30,6 @@ let answer: () => Response;
 beforeEach(() => {
   saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
   for (const k of ENV) delete process.env[k];
-  process.env.BREVO_API_KEY = 'test-brevo-key';
   process.env.SITE_URL = 'https://crm.example.com';
   const mine: typeof requests = [];
   requests = mine;
@@ -59,6 +59,7 @@ type World = { t: T; userId: Id<'users'> };
 
 async function setup(): Promise<World> {
   const t = createTestConvex();
+  await seedBrevo(t);
   pinClock(NOW);
   const emp = await seedEmployee(t, { email: 'agent@example.com' });
   await seedConfig(t);
@@ -235,7 +236,7 @@ describe('the action of a workflow step: an e-mail', () => {
 
   test('without a provider the step fails and nothing is sent', async () => {
     const w = await setup();
-    delete process.env.BREVO_API_KEY;
+    await seedConfig(w.t, { plugins: [] });
     const s = await pendingStep(w, email);
 
     expect(await act(w, s)).toBeNull();
@@ -244,7 +245,7 @@ describe('the action of a workflow step: an e-mail', () => {
     const left = await after(w, s);
     expect(left.step).toMatchObject({
       status: 'failed',
-      detail: "Fournisseur d'e-mail non configuré — envoi impossible.",
+      detail: expect.stringContaining("Aucun fournisseur d'e-mail n'est prêt."),
       finishedAt: NOW,
     });
     expectAdvanced(s, left);
@@ -292,6 +293,7 @@ describe('the action of a workflow step: a text message', () => {
           // The STOP line goes on every SMS as it leaves, a workflow written before the rule included.
           content: 'Bonjour Jean, votre rendez-vous est confirmé.\n\nSTOP au [STOP_CODE]',
           type: 'marketing',
+          webUrl: expect.stringContaining('/webhooks/messaging/brevo/sms?secret='),
         },
       },
     ]);
@@ -323,7 +325,7 @@ describe('the action of a workflow step: a text message', () => {
     expectAdvanced(s, left);
   });
 
-  test('without a Brevo key, or with a number that is not one, the step fails and nothing is sent', async () => {
+  test('without a provider, or with a number that is not one, the step fails and nothing is sent', async () => {
     const w = await setup();
     const badNumber = await pendingStep(w, sms, { lead: { phone: '12345' } });
     expect(await act(w, badNumber)).toBeNull();
@@ -335,12 +337,12 @@ describe('the action of a workflow step: a text message', () => {
     });
     expectAdvanced(badNumber, left);
 
-    delete process.env.BREVO_API_KEY;
+    await seedConfig(w.t, { plugins: [] });
     const noKey = await pendingStep(w, sms);
     expect(await act(w, noKey)).toBeNull();
     expect((await after(w, noKey)).step).toMatchObject({
       status: 'failed',
-      detail: 'Compte Brevo non configuré — envoi SMS impossible.',
+      detail: expect.stringContaining("Aucun fournisseur de SMS n'est prêt."),
       finishedAt: NOW,
     });
     expect(requests).toEqual([]);

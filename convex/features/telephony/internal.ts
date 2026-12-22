@@ -9,20 +9,10 @@ import { loadAppConfig } from '../../lib/config/load';
 import { phoneKey } from '../../lib/duplicates/detection';
 import { loadInstalledPlugins } from '../../lib/plugins/installed';
 import { pluginTelephony } from '../../lib/plugins/registry';
+import { employeeOf } from '../../lib/roles/employee';
 import { loadVisibility, scopedReader } from '../../lib/roles/visibility';
 import { isNotDeleted } from '../../lib/shared/db';
 import { callActivity } from '../../lib/telephony/calls';
-
-async function employeeOf(ctx: QueryCtx, authId: string) {
-  const user = await ctx.db
-    .query('users')
-    .withIndex('by_authId', (q) => q.eq('authId', authId))
-    .first();
-  if (user?.type !== 'employee' || user.deletedAt !== undefined) {
-    throw new Error('Unauthorized: employees only');
-  }
-  return user;
-}
 
 /** The telephony plugin « Appeler » goes through: the first of the catalogue that is installed and connected, or null. */
 export async function activeTelephony(ctx: Pick<QueryCtx, 'db'>) {

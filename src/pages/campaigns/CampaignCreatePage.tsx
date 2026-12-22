@@ -1,20 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from 'convex/react';
-import { api, DEFAULT_TIMEZONE, follows, positiveIntSchema } from '@crm/lib/backend';
+import { api, DEFAULT_TIMEZONE } from '@crm/lib/backend';
 import type { CampaignChannel, CampaignTrackedLink, Id, MessageType } from '@crm/lib/backend';
 import { useAuthMutation, usePublicConfig } from '@crm/widgets';
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  Input,
-  Label,
-  PageHeader,
-  toast,
-} from '@crm/design-system';
-import { AlertTriangle, ArrowLeft, Send, Users } from 'lucide-react';
+import { Button, Input, Label, PageHeader, toast } from '@crm/design-system';
+import { ArrowLeft, Send, Users } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { useLeadFilters } from '../../features/leads/hooks/useLeadFilters';
 import { toFilterArgs, useMatchingLeads } from '../../features/leads/hooks/useLeadsPaginated';
@@ -29,6 +20,10 @@ import {
   withEmailCompliance,
   withSmsCompliance,
 } from '../../features/campaigns/lib/marketingCompliance';
+import {
+  CampaignProviderSelect,
+  NoProviderAlert,
+} from '../../features/campaigns/components/CampaignProviderFields';
 import { CampaignChannelSelector } from '../../features/campaigns/components/CampaignChannelSelector';
 import {
   CampaignContentFields,
@@ -52,10 +47,7 @@ export function CampaignCreatePage() {
   const navigate = useNavigate();
 
   const createCampaign = useAuthMutation(api.features.campaigns.mutations.createCampaign);
-  const capabilities = useQuery(api.features.config.queries.getEmailCapabilities);
-  const smsAvailable = capabilities?.smsAvailable ?? true;
-  const emailConfigured = capabilities?.emailConfigured ?? true;
-  const templateAvailable = (capabilities?.emailProvider ?? 'brevo') === 'brevo';
+  const providers = useQuery(api.features.messaging.queries.providers);
   const timeZone = usePublicConfig().config?.timezone ?? DEFAULT_TIMEZONE;
   const { filters, setParam, setAdvancedFilter } = useLeadFilters();
   const propertyDefinitions = usePropertyDefinitions('lead');
@@ -66,6 +58,14 @@ export function CampaignCreatePage() {
   const [sampleSize, setSampleSize] = useState('');
 
   const [channel, setChannel] = useState<CampaignChannel>('email');
+  // '' until the author picks one: the default of the channel.
+  const [chosenProvider, setChosenProvider] = useState('');
+  const options = providers?.[channel].options ?? [];
+  const provider =
+    options.find((o) => o.key === (chosenProvider || providers?.[channel].default)) ?? null;
+  // While the providers load, nothing is said to be missing.
+  const templateProvider = provider?.templates ? provider.label : null;
+  const templateAvailable = !providers || templateProvider !== null;
   const [name, setName] = useState('');
   const [emailMode, setEmailMode] = useState<EmailContentMode>('template');
   const [templateId, setTemplateId] = useState('');
@@ -101,12 +101,12 @@ export function CampaignCreatePage() {
     setAdvancedFilter(applyRecipientFilter(undefined, 'email', 'marketing'));
   }, []);
 
-  // Under SMTP, Brevo templates are unavailable — fall back to the editor.
+  // The provider keeps no templates: fall back to the editor.
   useEffect(() => {
     if (!templateAvailable && emailMode === 'template') setEmailMode('editor');
   }, [templateAvailable, emailMode]);
 
-  // The RGPD opt-out follows the message type, idempotently, so the author's edits survive; a Brevo template carries its own footer.
+  // The RGPD opt-out follows the message type, idempotently, so the author's edits survive; a provider's template carries its own footer.
   useEffect(() => {
     if (channel === 'sms') {
       setSmsBody((body) => withSmsCompliance(body));
@@ -115,9 +115,10 @@ export function CampaignCreatePage() {
     }
   }, [channel, messageType, emailMode]);
 
-  // A subscription belongs to one channel: changing the channel drops it.
+  // A subscription and a provider belong to one channel: changing the channel drops them.
   const handleChannelChange = (next: CampaignChannel) => {
     setChannel(next);
+    setChosenProvider('');
     setSubscriptionTypeId(null);
     setAdvancedFilter(applyRecipientFilter(filters.advancedFilter, next, messageType));
   };
@@ -143,7 +144,7 @@ export function CampaignCreatePage() {
   const recipientCount = useSample ? Math.min(sampleN, total) : total;
 
   // Without its delivery provider configured, the campaign would silently never send.
-  const channelReady = channel === 'sms' ? smsAvailable : emailConfigured;
+  const channelReady = !providers || provider !== null;
 
   const handleSubmit = async () => {
     if (!name.trim()) {
@@ -157,7 +158,7 @@ export function CampaignCreatePage() {
 
     // Assemble the content fields for the chosen channel/mode.
     const content: {
-      brevoTemplateId?: number;
+      providerTemplateId?: string;
       subject?: string;
       htmlBody?: string;
       smsBody?: string;
@@ -185,12 +186,11 @@ export function CampaignCreatePage() {
       content.subject = subject;
       content.htmlBody = htmlBody;
     } else {
-      const brevoTemplateId = Number(templateId);
-      if (!follows(positiveIntSchema, brevoTemplateId)) {
-        toast.error('ID de template Brevo invalide.');
+      if (!templateId.trim()) {
+        toast.error('L’ID du modèle est requis.');
         return;
       }
-      content.brevoTemplateId = brevoTemplateId;
+      content.providerTemplateId = templateId.trim();
     }
 
     const scheduledAt = scheduledAtOf(schedule, timeZone);
@@ -210,6 +210,8 @@ export function CampaignCreatePage() {
       const campaignId = await createCampaign({
         name,
         channel,
+        // The one the author saw, even if the default of the settings changes meanwhile.
+        provider: provider?.key,
         messageType,
         subscriptionTypeId:
           messageType === 'marketing' ? (subscriptionTypeId ?? undefined) : undefined,
@@ -259,9 +261,15 @@ export function CampaignCreatePage() {
           <CampaignChannelSelector
             value={channel}
             onChange={handleChannelChange}
-            smsAvailable={smsAvailable}
+            smsAvailable={!providers || providers.sms.options.length > 0}
           />
         </div>
+
+        <CampaignProviderSelect
+          options={options}
+          value={provider?.key}
+          onChange={setChosenProvider}
+        />
 
         <div className="space-y-1 sm:max-w-sm">
           <Label htmlFor="campaign-name">Nom</Label>
@@ -300,7 +308,7 @@ export function CampaignCreatePage() {
           trackedLinks={trackedLinks}
           onTrackedLinksChange={setTrackedLinks}
           propertyDefinitions={propertyDefinitions}
-          templateAvailable={templateAvailable}
+          templateProvider={templateProvider}
           onLoadTemplate={setCrmTemplateId}
         />
 
@@ -341,25 +349,7 @@ export function CampaignCreatePage() {
           onSampleSizeChange={setSampleSize}
         />
 
-        {!channelReady && (
-          <Alert variant="warning">
-            <AlertTriangle className="size-4" aria-hidden="true" />
-            <AlertTitle>
-              {channel === 'sms'
-                ? 'Aucun compte Brevo configuré'
-                : "Aucun fournisseur d'e-mail configuré"}
-            </AlertTitle>
-            <AlertDescription>
-              {channel === 'sms'
-                ? 'Les campagnes SMS nécessitent un compte Brevo. '
-                : 'Configurez Brevo ou SMTP pour envoyer des e-mails. '}
-              <Link to="/settings/email" className="font-semibold underline">
-                Configurez l’envoi dans Paramètres → E-mail
-              </Link>{' '}
-              avant de créer une campagne.
-            </AlertDescription>
-          </Alert>
-        )}
+        {!channelReady && <NoProviderAlert channel={channel} />}
 
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4 shadow-card">
           <div className="inline-flex items-center gap-2 text-sm text-faint">

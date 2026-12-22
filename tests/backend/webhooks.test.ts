@@ -1,5 +1,6 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
+import { sha256Base64Url } from '../../convex/lib/security/crypto';
 import type { Id } from '../../convex/_generated/dataModel';
 import {
   asIdentity,
@@ -8,6 +9,9 @@ import {
   setConsentChannels,
   type SeededEmployee,
   type T,
+  seedBrevo,
+  seedConfig,
+  WEBHOOK_TOKEN,
 } from './helpers';
 
 /** Materialize the sends of a freshly created campaign (single prep batch). */
@@ -18,25 +22,18 @@ async function prepareCampaign(t: T, campaignId: Id<'campaigns'>) {
   });
 }
 
-const SECRET = 'test-webhook-secret';
-
-beforeAll(() => {
-  // With an empty appConfig Brevo is resolved from env: the key makes SMS available and email Brevo-backed, the secret guards the routes.
-  process.env.BREVO_API_KEY = 'test-brevo-key';
-  process.env.BREVO_WEBHOOK_SECRET = SECRET;
-});
-
 async function setup(): Promise<{ t: T; emp: SeededEmployee }> {
   const t = createTestConvex();
+  await seedBrevo(t);
   const emp = await seedEmployee(t, { email: 'agent@example.com' });
   return { t, emp };
 }
 
-/** Email campaign + one sent row correlated by brevoMessageId. */
+/** Email campaign + one sent row correlated by providerMessageId. */
 async function seedEmailSend(
   t: T,
   emp: SeededEmployee,
-  brevoMessageId: string,
+  providerMessageId: string,
 ): Promise<{ leadId: Id<'leads'>; sendId: Id<'campaignSends'> }> {
   const as = asIdentity(t, emp.identity);
   const leadId = await as.mutation(api.features.leads.mutations.createLead, {
@@ -54,7 +51,7 @@ async function seedEmailSend(
   await prepareCampaign(t, campaignId);
   const sendId = await t.run(async (ctx) => {
     const send = (await ctx.db.query('campaignSends').collect())[0];
-    await ctx.db.patch(send._id, { brevoMessageId });
+    await ctx.db.patch(send._id, { providerMessageId: `brevo:${providerMessageId}` });
     return send._id;
   });
   return { leadId, sendId };
@@ -82,60 +79,43 @@ async function seedSmsSend(t: T, emp: SeededEmployee): Promise<{ leadId: Id<'lea
 }
 
 describe('webhook authentication', () => {
-  test('both routes reject a missing or wrong secret, in header and query alike', async () => {
+  const PATHS = ['/webhooks/messaging/brevo/sms', '/webhooks/messaging/brevo/email'];
+  const call = (t: T, path: string, secret?: string) =>
+    t.fetch(path, {
+      method: 'POST',
+      body: '{}',
+      headers: secret ? { 'x-webhook-secret': secret } : {},
+    });
+
+  test('both addresses take the token in the header, and refuse a missing or wrong one', async () => {
     const { t } = await setup();
-    for (const path of ['/webhooks/brevo/sms', '/webhooks/brevo/email']) {
-      const noSecret = await t.fetch(path, { method: 'POST', body: '{}' });
-      expect(noSecret.status).toBe(401);
-      const wrongSecret = await t.fetch(`${path}?secret=wrong`, { method: 'POST', body: '{}' });
-      expect(wrongSecret.status).toBe(401);
-      const wrongHeader = await t.fetch(path, {
-        method: 'POST',
-        body: '{}',
-        headers: { 'x-webhook-secret': 'wrong' },
-      });
-      expect(wrongHeader.status).toBe(401);
+    for (const path of PATHS) {
+      expect((await call(t, path)).status).toBe(401);
+      expect((await call(t, `${path}?secret=wrong`)).status).toBe(401);
+      expect((await call(t, path, 'wrong')).status).toBe(401);
+      // The token is never read from an address, where logs keep it.
+      expect((await call(t, `${path}?secret=${WEBHOOK_TOKEN}`)).status).toBe(401);
+      expect((await call(t, path, WEBHOOK_TOKEN)).status).toBe(200);
     }
   });
 
-  test('both routes accept the account secret in the x-webhook-secret header', async () => {
+  test('the address given with each SMS carries a secret of its own, good for SMS only', async () => {
     const { t } = await setup();
-    for (const path of ['/webhooks/brevo/sms', '/webhooks/brevo/email']) {
-      const res = await t.fetch(path, {
-        method: 'POST',
-        body: '{}',
-        headers: { 'x-webhook-secret': SECRET },
-      });
-      expect(res.status).toBe(200);
-    }
+    const secret = await sha256Base64Url(`sms:${WEBHOOK_TOKEN}`);
+    expect((await call(t, `${PATHS[0]}?secret=${secret}`)).status).toBe(200);
+    expect((await call(t, `${PATHS[1]}?secret=${secret}`)).status).toBe(401);
+    expect((await call(t, PATHS[0]!, secret)).status).toBe(401);
   });
 
-  test('the SMS query path uses the dedicated per-message secret when set', async () => {
-    process.env.BREVO_SMS_WEBHOOK_SECRET = 'dedicated-sms-secret';
-    try {
-      const { t } = await setup();
-      // Dedicated secret works in the query string…
-      const dedicated = await t.fetch('/webhooks/brevo/sms?secret=dedicated-sms-secret', {
-        method: 'POST',
-        body: '{}',
-      });
-      expect(dedicated.status).toBe(200);
-      // …the account secret no longer does (blast radius contained)…
-      const shared = await t.fetch(`/webhooks/brevo/sms?secret=${SECRET}`, {
-        method: 'POST',
-        body: '{}',
-      });
-      expect(shared.status).toBe(401);
-      // …while the account secret still authenticates via the header.
-      const header = await t.fetch('/webhooks/brevo/sms', {
-        method: 'POST',
-        body: '{}',
-        headers: { 'x-webhook-secret': SECRET },
-      });
-      expect(header.status).toBe(200);
-    } finally {
-      delete process.env.BREVO_SMS_WEBHOOK_SECRET;
-    }
+  test('nothing answers once the plugin is uninstalled or disconnected, nor for an unknown one, nor at the old addresses', async () => {
+    const { t } = await setup();
+    expect((await call(t, '/webhooks/messaging/unknown/sms', WEBHOOK_TOKEN)).status).toBe(404);
+    expect((await call(t, '/webhooks/messaging/slack', WEBHOOK_TOKEN)).status).toBe(404);
+    expect((await call(t, '/webhooks/brevo/sms', WEBHOOK_TOKEN)).status).toBe(404);
+    await seedConfig(t, { plugins: [] });
+    expect((await call(t, PATHS[0]!, WEBHOOK_TOKEN)).status).toBe(404);
+    await seedConfig(t, { plugins: ['brevo'], messaging: {} });
+    expect((await call(t, PATHS[0]!, WEBHOOK_TOKEN)).status).toBe(404);
   });
 });
 
@@ -145,8 +125,9 @@ describe('email events', () => {
     await seedEmailSend(t, emp, 'msg-1');
 
     const post = (body: unknown) =>
-      t.fetch(`/webhooks/brevo/email?secret=${SECRET}`, {
+      t.fetch('/webhooks/messaging/brevo/email', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify(body),
       });
 
@@ -165,8 +146,9 @@ describe('email events', () => {
     const { sendId } = await seedEmailSend(t, emp, 'msg-2');
 
     const open = (ts: number) =>
-      t.fetch(`/webhooks/brevo/email?secret=${SECRET}`, {
+      t.fetch('/webhooks/messaging/brevo/email', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify({ event: 'opened', 'message-id': 'msg-2', ts_epoch: ts }),
       });
     await open(5_000);
@@ -181,8 +163,9 @@ describe('email events', () => {
     const { leadId } = await seedEmailSend(t, emp, 'msg-sig');
 
     const post = (event: string, ts: number) =>
-      t.fetch(`/webhooks/brevo/email?secret=${SECRET}`, {
+      t.fetch('/webhooks/messaging/brevo/email', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify({ event, 'message-id': 'msg-sig', ts_epoch: ts }),
       });
     await post('opened', 5_000);
@@ -203,8 +186,9 @@ describe('email events', () => {
     const { t, emp } = await setup();
     const { sendId } = await seedEmailSend(t, emp, 'msg-unsub');
     const post = (body: unknown) =>
-      t.fetch(`/webhooks/brevo/email?secret=${SECRET}`, {
+      t.fetch('/webhooks/messaging/brevo/email', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify(body),
       });
     await post({
@@ -226,8 +210,9 @@ describe('email events', () => {
     const { leadId } = await seedEmailSend(t, emp, 'msg-optout');
     await setConsentChannels(t, leadId, ['email', 'sms']);
     const unsubscribe = () =>
-      t.fetch(`/webhooks/brevo/email?secret=${SECRET}`, {
+      t.fetch('/webhooks/messaging/brevo/email', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify({
           event: 'unsubscribed',
           'message-id': 'msg-optout',
@@ -266,8 +251,9 @@ describe('email events', () => {
 
   test('an unknown message id is acknowledged without writing', async () => {
     const { t } = await setup();
-    const res = await t.fetch(`/webhooks/brevo/email?secret=${SECRET}`, {
+    const res = await t.fetch('/webhooks/messaging/brevo/email', {
       method: 'POST',
+      headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
       body: JSON.stringify({ event: 'delivered', 'message-id': 'unknown', ts_epoch: 1 }),
     });
     expect(res.status).toBe(200);
@@ -280,8 +266,9 @@ describe('SMS STOP', () => {
     const { t, emp } = await setup();
     const { leadId } = await seedSmsSend(t, emp);
 
-    const res = await t.fetch(`/webhooks/brevo/sms?secret=${SECRET}`, {
+    const res = await t.fetch('/webhooks/messaging/brevo/sms', {
       method: 'POST',
+      headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
       body: JSON.stringify({
         msg_status: 'unsubscribed',
         messageId: 999999, // fresh inbound id: correlation falls back to the phone
@@ -332,8 +319,9 @@ describe('SMS STOP', () => {
     ]) {
       const { t, emp } = await setup();
       const { leadId } = await seedSmsSend(t, emp);
-      const res = await t.fetch(`/webhooks/brevo/sms?secret=${SECRET}`, {
+      const res = await t.fetch('/webhooks/messaging/brevo/sms', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify({ ...body, messageId: 42, to: '+33612345678', ts_event: 1_700_000 }),
       });
       expect(res.status).toBe(200);
@@ -346,8 +334,9 @@ describe('SMS STOP', () => {
     const { t, emp } = await setup();
     await seedSmsSend(t, emp);
     const { leadId } = await seedSmsSend(t, emp);
-    await t.fetch(`/webhooks/brevo/sms?secret=${SECRET}`, {
+    await t.fetch('/webhooks/messaging/brevo/sms', {
       method: 'POST',
+      headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
       body: JSON.stringify({
         msg_status: 'unsubscribed',
         messageId: 77,
@@ -364,8 +353,9 @@ describe('SMS STOP', () => {
   test('a reply that is not a STOP stays a reply', async () => {
     const { t, emp } = await setup();
     const { leadId } = await seedSmsSend(t, emp);
-    await t.fetch(`/webhooks/brevo/sms?secret=${SECRET}`, {
+    await t.fetch('/webhooks/messaging/brevo/sms', {
       method: 'POST',
+      headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
       body: JSON.stringify({
         msg_status: 'replied',
         reply: 'Merci, je stoppe demain',
@@ -426,8 +416,9 @@ describe('SMS STOP', () => {
     const { leadId } = await seedSmsSend(t, emp);
 
     const stop = () =>
-      t.fetch(`/webhooks/brevo/sms?secret=${SECRET}`, {
+      t.fetch('/webhooks/messaging/brevo/sms', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify({
           msg_status: 'unsubscribed',
           to: '33612345678',

@@ -2300,7 +2300,7 @@ export const openapiDocument: Record<string, unknown> = {
       },
       ActivityType: {
         type: 'string',
-        enum: ['call', 'meeting', 'task', 'email', 'note'],
+        enum: ['call', 'meeting', 'task', 'email', 'sms', 'note'],
       },
       ActivityStatus: {
         type: 'string',

@@ -155,7 +155,7 @@ export function CampaignDetailPage() {
     }
   };
   // Over SMTP there is no provider tracking: only the self-hosted tracked-link clicks are recorded.
-  const isSmtp = !isSms && campaign.emailProvider === 'smtp';
+  const isSmtp = !isSms && campaign.provider === 'smtp';
 
   return (
     <div className="flex flex-col">
