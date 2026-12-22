@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { internal } from '../../_generated/api';
 import type { Doc } from '../../_generated/dataModel';
 import { internalMutation } from '../../_lib/functions';
+import { restorePostalZero } from '../../_lib/validators/addressFormats';
 import type { ImportCounts } from '../../_lib/validators/imports';
 import { logAudit } from '../../lib/audit/log';
 import { emitEvent } from '../../lib/notifications/emit';
@@ -39,12 +40,13 @@ export const runBatch = internalMutation({
     // Every row counts, the invalid ones included: no matching pass before the gate, by decision.
     if (running && importer.gate) await importer.gate(ctx, rows.length);
     for (const row of pending) {
-      // The dry run's duplicate becomes an update of that record under the policy, a creation otherwise.
+      // The row's own decision, else the policy for a duplicate: an update of the matched record, or a creation.
+      const decision =
+        row.decision ?? (row.outcome === 'duplicate' ? job.duplicatePolicy : undefined);
       const matchId =
-        running && row.outcome === 'duplicate' && job.duplicatePolicy === 'update'
-          ? row.matchId
-          : undefined;
-      const { verdict, state } = await importer.plan(ctx, row.data, caches, {
+        running && row.outcome === 'duplicate' && decision !== 'create' ? row.matchId : undefined;
+      const data = withPostalZero(row.data);
+      const { verdict, state } = await importer.plan(ctx, data, caches, {
         matchId,
         detectDuplicates: !running && job.entity === 'lead',
       });
@@ -64,7 +66,10 @@ export const runBatch = internalMutation({
       const applied =
         verdict.kind === 'error'
           ? verdict
-          : await importer.apply(ctx, row.data, state, caches, actor);
+          : await importer.apply(ctx, data, state, caches, {
+              ...actor,
+              keepExisting: decision === 'fill',
+            });
       if (applied.kind === 'error') {
         counts.errors += 1;
         await ctx.db.patch(row._id, { outcome: 'error', error: applied.error, matchId: undefined });
@@ -112,6 +117,14 @@ export const runBatch = internalMutation({
   },
 });
 
+const withPostalZero = (data: Doc<'importRows'>['data']) =>
+  data && 'address' in data && data.address
+    ? { ...data, address: restorePostalZero(data.address) }
+    : data;
+
+/** Convex's refusals of a transaction that read or wrote too much: fewer rows get through. */
+const OVER_LIMIT = /too many (bytes|documents|reads|writes)/i;
+
 const verdictKey = (kind: 'error' | 'create' | 'update' | 'duplicate'): keyof ImportCounts =>
   kind === 'error'
     ? 'errors'
@@ -121,10 +134,10 @@ const verdictKey = (kind: 'error' | 'create' | 'update' | 'duplicate'): keyof Im
         ? 'updated'
         : 'duplicates';
 
-/** A batch threw: the job waits at that batch for a resume, with the error on show. */
+/** A batch threw. Over a transaction limit, the batches are halved and the one to run next is returned; otherwise the job waits at that batch for a resume, with the error on show. */
 export const markInterrupted = internalMutation({
   args: { jobId: v.id('importJobs'), batch: v.number(), error: v.string() },
-  returns: v.null(),
+  returns: v.union(v.number(), v.null()),
   handler: async (ctx, { jobId, batch, error }) => {
     const job = await ctx.db.get(jobId);
     if (
@@ -133,6 +146,16 @@ export const markInterrupted = internalMutation({
       job.nextBatch !== batch
     ) {
       return null;
+    }
+    // Halves of an even size keep the batches aligned: batch n starts where batch 2n now does.
+    if (OVER_LIMIT.test(error) && job.batchSize % 2 === 0) {
+      const nextBatch = batch * 2;
+      await ctx.db.patch(jobId, {
+        batchSize: job.batchSize / 2,
+        nextBatch,
+        updatedAt: Date.now(),
+      });
+      return nextBatch;
     }
     await ctx.db.patch(jobId, {
       status: 'interrupted',

@@ -5,6 +5,7 @@ import { v } from 'convex/values';
 import { employeeQuery } from '../../_lib/auth';
 import {
   IMPORT_ERROR_EXPORT_CAP,
+  importDecisionValidator,
   importEntityValidator,
   importRowOutcomeValidator,
 } from '../../_lib/validators/imports';
@@ -136,6 +137,7 @@ export const listJobRows = employeeQuery({
       matchId: v.union(v.string(), v.null()),
       matchLabel: v.union(v.string(), v.null()),
       reasons: v.array(v.string()),
+      decision: v.union(importDecisionValidator, v.null()),
     }),
   ),
   handler: async (ctx, { jobId, outcome, paginationOpts }) => {
@@ -146,16 +148,19 @@ export const listJobRows = employeeQuery({
       .paginate(paginationOpts);
     return {
       ...page,
-      page: page.page.map(({ _id, index, line, raw, error, matchId, matchLabel, reasons }) => ({
-        _id,
-        index,
-        line,
-        raw,
-        error: error ?? null,
-        matchId: matchId ?? null,
-        matchLabel: matchLabel ?? null,
-        reasons: reasons ?? [],
-      })),
+      page: page.page.map(
+        ({ _id, index, line, raw, error, matchId, matchLabel, reasons, decision }) => ({
+          _id,
+          index,
+          line,
+          raw,
+          error: error ?? null,
+          matchId: matchId ?? null,
+          matchLabel: matchLabel ?? null,
+          reasons: reasons ?? [],
+          decision: decision ?? null,
+        }),
+      ),
     };
   },
 });

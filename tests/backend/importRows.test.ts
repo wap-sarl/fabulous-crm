@@ -151,6 +151,7 @@ describe('the rows of an import job, one outcome at a time', () => {
         matchId: null,
         matchLabel: null,
         reasons: [],
+        decision: null,
       },
     ]);
   });
@@ -168,6 +169,7 @@ describe('the rows of an import job, one outcome at a time', () => {
         matchId: known,
         matchLabel: 'Ada Lovelace (ada@example.com)',
         reasons: [],
+        decision: null,
       },
     ]);
   });
@@ -184,7 +186,8 @@ describe('the rows of an import job, one outcome at a time', () => {
         error: null,
         matchId: twin,
         matchLabel: 'Bob Marley',
-        reasons: ['phone', 'same_name'],
+        reasons: ['same_name'],
+        decision: null,
       },
     ]);
   });
@@ -202,6 +205,7 @@ describe('the rows of an import job, one outcome at a time', () => {
         matchId: null,
         matchLabel: null,
         reasons: [],
+        decision: null,
       },
       {
         _id: await rowId(t, jobId, 4),
@@ -212,6 +216,7 @@ describe('the rows of an import job, one outcome at a time', () => {
         matchId: null,
         matchLabel: null,
         reasons: [],
+        decision: null,
       },
     ]);
   });

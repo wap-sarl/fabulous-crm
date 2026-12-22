@@ -438,11 +438,14 @@ workspaces.
   écrire, puis l'**import** qui applique exactement les mêmes règles
   (`plan`/`apply` d'un même importeur par entité, `features/imports/entities`).
   Règles de rapprochement : lead par e-mail (fiche vivante d'abord, sinon
-  ravivée), sinon doublon probable par téléphone, nom + code postal ou nom
-  proche, tranché par une politique à l'import (mettre à jour ou créer) ;
+  ravivée), sinon doublon probable par nom + code postal ou nom proche, jamais
+  par le seul téléphone, tranché par un choix par défaut ou ligne par ligne
+  (mettre à jour, le fichier prime ; compléter, la fiche prime ; créer) ;
   entreprise par n° d'immatriculation, TVA, domaine puis nom exact ;
   transaction par contact (e-mail) + titre, pipeline et étape par leur nom ;
-  activité par contact + titre + date, entreprise par nom. Un lot qui échoue
+  activité par contact + titre + date, entreprise par nom. Un code postal qui a
+  perdu son zéro dans un tableur (« 6110 ») le retrouve. Un lot qui dépasse une
+  limite de transaction Convex est coupé en deux et repris ; un autre échec
   (Convex ne réessaie pas) laisse le job *interrompu* avec l'erreur ; *Reprendre*
   repart de ce lot, les lots précédents étant validés et les lignes écrites
   supprimées au fur et à mesure, donc jamais réécrites. Rapport : compteurs,

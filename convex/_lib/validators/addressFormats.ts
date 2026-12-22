@@ -155,6 +155,20 @@ function regionForPostal(country: string | undefined, region: string | undefined
   return region.length <= 3 ? region : regionLabel(country, region);
 }
 
+const matchesZip = (zip: string, value: string) => new RegExp(`^(?:${zip})$`, 'i').test(value);
+
+/** A spreadsheet reads "06110" as a number and drops its zero: put it back when the country's format only accepts the code with it. */
+export function restorePostalZero<T extends { country: string; postalCode: string }>(
+  address: T,
+): T {
+  const code = address.postalCode.trim();
+  const { zip } = addressFormatDataFor(address.country);
+  if (!zip || !/^\d+$/.test(code) || matchesZip(zip, code) || !matchesZip(zip, `0${code}`)) {
+    return address;
+  }
+  return { ...address, postalCode: `0${code}` };
+}
+
 /** The error is a French sentence shown to the user as is; the region is checked only when the country enumerates its regions. */
 export function validateAddress(address: FormattableAddress): string | null {
   const format = addressFormatFor(address.country);
@@ -164,8 +178,7 @@ export function validateAddress(address: FormattableAddress): string | null {
     if (field.required && !value) return `${field.label} : requis.`;
     if (!value) continue;
     if (field.key === 'postalCode' && format.zip) {
-      const re = new RegExp(`^(?:${format.zip})$`, 'i');
-      if (!re.test(value)) {
+      if (!matchesZip(format.zip, value)) {
         return `${field.label} invalide${format.zipex ? ` (ex. ${format.zipex})` : ''}.`;
       }
     }

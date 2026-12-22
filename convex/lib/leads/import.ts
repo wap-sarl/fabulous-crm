@@ -17,7 +17,6 @@ import {
   identityOf,
   nameBlock,
   nameKey,
-  phoneKey,
   postalKey,
 } from '../duplicates/detection';
 import { insertListMember } from '../leadLists/members';
@@ -79,14 +78,13 @@ export async function findLeadByEmail(
   return rows.find(isNotDeleted) ?? rows[0] ?? null;
 }
 
-/** The best contact sharing a phone, a name and a postal code or a close name with the row, none when the email is shared. */
+/** The best contact sharing a name and a postal code or a close name with the row, none when the email is shared; the phone does not count, as colleagues share a line. */
 async function probableDuplicate(
   ctx: MutationCtx,
   row: LeadImportRow,
   email: string | undefined,
 ): Promise<{ lead: Doc<'leads'>; reasons: DuplicateReason[] } | null> {
   const identity = {
-    phone: phoneKey(row.phone),
     name: nameKey(row.firstName, row.lastName),
     block: nameBlock(row.lastName),
     postal: postalKey(row.address?.postalCode),
@@ -145,6 +143,8 @@ export interface LeadImportActor {
   userId: Id<'users'>;
   // The static list every created or updated contact joins.
   listId?: Id<'leadLists'>;
+  // An update only fills what the contact lacks.
+  keepExisting?: boolean;
 }
 
 export type LeadImportResult =
@@ -174,20 +174,46 @@ async function addLeadToList(
   );
 }
 
+const isEmpty = (value: unknown) =>
+  value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+
+/** The row without what the contact already has, so its update only fills the gaps. */
+function onlyMissing(row: LeadImportRow, lead: Doc<'leads'>): LeadImportRow {
+  const missing = <V>(current: unknown, value: V) => (isEmpty(current) ? value : undefined);
+  return {
+    firstName: lead.firstName || row.firstName,
+    lastName: lead.lastName || row.lastName,
+    email: row.email,
+    phone: missing(lead.phone, row.phone),
+    address: missing(lead.address, row.address),
+    comment: missing(lead.comment, row.comment),
+    ownerIds: missing(lead.ownerIds, row.ownerIds),
+    isRedFlagged: missing(lead.isRedFlagged, row.isRedFlagged),
+    lifecycleStage: missing(lead.lifecycleStage, row.lifecycleStage),
+    company: missing(lead.companyId, row.company),
+    customProperties:
+      row.customProperties &&
+      Object.fromEntries(
+        Object.entries(row.customProperties).filter(([id]) => isEmpty(lead.customProperties?.[id])),
+      ),
+  };
+}
+
 /** Writes what `planLeadImport` decided; a `duplicate` plan is applied as an update of that contact. */
 export async function applyLeadImport(
   ctx: MutationCtx,
-  row: LeadImportRow,
+  source: LeadImportRow,
   plan: Exclude<LeadImportPlan, { kind: 'error' }>,
   caches: LeadImportCaches,
   actor: LeadImportActor,
 ): Promise<LeadImportResult> {
+  const { userId, listId, keepExisting } = actor;
+  const row = keepExisting && plan.kind !== 'create' ? onlyMissing(source, plan.lead) : source;
   const email = normalizeEmail(row.email);
-  const { userId, listId } = actor;
   if (plan.kind === 'update' || plan.kind === 'duplicate') {
     const existing = plan.lead;
     const customProperties =
-      plan.kind === 'update'
+      plan.kind === 'update' && !keepExisting
         ? plan.customProperties
         : sanitizeCustomProperties(caches.propertyDefsById, row.customProperties);
     // Upsert: only patch columns the file provided (filterUndefined drops the rest, keeping existing values).

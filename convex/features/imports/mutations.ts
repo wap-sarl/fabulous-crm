@@ -7,6 +7,7 @@ import {
   emptyImportCounts,
   IMPORT_BATCH_SIZE,
   IMPORT_MAX_ROWS,
+  importDecisionValidator,
   importEntityValidator,
   importRowDataValidator,
 } from '../../_lib/validators/imports';
@@ -181,11 +182,29 @@ export const simulateJob = employeeMutation({
   },
 });
 
-/** The run, after a dry run; `duplicatePolicy` settles the rows the dry run flagged as probable duplicates. */
+/** Settle one row of a dry run by itself. A row matched by e-mail cannot be created again, only updated or filled. */
+export const setRowDecision = employeeMutation({
+  args: { rowId: v.id('importRows'), decision: importDecisionValidator },
+  returns: v.null(),
+  handler: async (ctx, { rowId, decision }) => {
+    const row = await ctx.db.get(rowId);
+    if (!row) throw refusal('import_not_found');
+    const job = await loadOwnJob(ctx, row.jobId);
+    if (job.status !== 'simulated') throw refusal('import_not_simulated');
+    const allowed =
+      job.entity === 'lead' &&
+      (row.outcome === 'duplicate' || (row.outcome === 'update' && decision !== 'create'));
+    if (!allowed) throw refusal('import_decision_not_allowed');
+    await ctx.db.patch(rowId, { decision });
+    return null;
+  },
+});
+
+/** The run, after a dry run; `duplicatePolicy` settles the probable duplicates that have no decision of their own. */
 export const launchJob = employeeMutation({
   args: {
     jobId: v.id('importJobs'),
-    duplicatePolicy: v.optional(v.union(v.literal('update'), v.literal('create'))),
+    duplicatePolicy: v.optional(importDecisionValidator),
   },
   returns: v.null(),
   handler: async (ctx, { jobId, duplicatePolicy }) => {
