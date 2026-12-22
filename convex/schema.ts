@@ -46,6 +46,7 @@ import {
   pipelineValidator,
 } from './_lib/validators/deals';
 import { activityValidator } from './_lib/validators/activities';
+import { telephonyDialValidator } from './_lib/validators/telephony';
 import { apiIdempotencyKeyValidator, apiKeyValidator } from './_lib/validators/apiKeys';
 import { attachmentValidator, emailImageValidator } from './_lib/validators/attachments';
 import { teamValidator } from './_lib/validators/teams';
@@ -387,6 +388,8 @@ const tables = {
     .index('by_deal', ['dealId'])
     .index('by_telephonyCallId', ['telephonyCallId'])
     .index('by_deletedAt', ['deletedAt']),
+
+  telephonyDials: defineTable(telephonyDialValidator).index('by_user_phone', ['userId', 'phone']),
 
   propertyDefinitions: defineTable(propertyDefinitionValidator).index('by_entityType', [
     'entityType',
