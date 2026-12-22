@@ -2,6 +2,20 @@ import { Migrations } from '@convex-dev/migrations';
 import { components, internal } from './_generated/api';
 import type { DataModel } from './_generated/dataModel';
 import type { AppConfig } from './_lib/validators/appConfig';
+import { activitiesByOwnerTrigger, activitiesByTeamTrigger } from './lib/activities/aggregates';
+import {
+  companiesByOwnerTrigger,
+  companiesTotalTrigger,
+  leadsByCompanyTrigger,
+} from './lib/companies/aggregates';
+import {
+  dealsByOwnerStageTrigger,
+  dealsByOwnerStatusTrigger,
+  dealsByPipelineStatusTrigger,
+  dealsByStageTrigger,
+} from './lib/deals/aggregates';
+import { leadListMemberCounts } from './lib/leadLists/members';
+import { leadsByLifecycleTrigger, leadsByOwnerTrigger } from './lib/leads/aggregates';
 import { startStatsCount } from './lib/campaigns/stats';
 import { recordedLogoImage } from './lib/config/logoImage';
 import { providerMessageId } from './lib/messaging/providers';
@@ -151,6 +165,61 @@ export const addLogoType = migrations.define({
 });
 
 export const recordLogoType = migrations.runner(internal.migrations.addLogoType);
+
+// Rows brought in by `convex import` fire no trigger: the counters never saw them. Each migration below adds the rows its counters miss and leaves the others where they are.
+export const countLeads = migrations.define({
+  table: 'leads',
+  migrateOne: async (ctx, lead) => {
+    const seen = { id: lead._id, operation: 'insert', oldDoc: null, newDoc: lead } as const;
+    await leadsByOwnerTrigger(ctx, seen);
+    await leadsByLifecycleTrigger(ctx, seen);
+    await leadsByCompanyTrigger(ctx, seen);
+  },
+});
+
+export const countCompanies = migrations.define({
+  table: 'companies',
+  migrateOne: async (ctx, company) => {
+    const seen = { id: company._id, operation: 'insert', oldDoc: null, newDoc: company } as const;
+    await companiesTotalTrigger(ctx, seen);
+    await companiesByOwnerTrigger(ctx, seen);
+  },
+});
+
+export const countDeals = migrations.define({
+  table: 'deals',
+  migrateOne: async (ctx, deal) => {
+    const seen = { id: deal._id, operation: 'insert', oldDoc: null, newDoc: deal } as const;
+    await dealsByStageTrigger(ctx, seen);
+    await dealsByPipelineStatusTrigger(ctx, seen);
+    await dealsByOwnerStageTrigger(ctx, seen);
+    await dealsByOwnerStatusTrigger(ctx, seen);
+  },
+});
+
+export const countActivities = migrations.define({
+  table: 'activities',
+  migrateOne: async (ctx, activity) => {
+    const seen = { id: activity._id, operation: 'insert', oldDoc: null, newDoc: activity } as const;
+    await activitiesByOwnerTrigger(ctx, seen);
+    await activitiesByTeamTrigger(ctx, seen);
+  },
+});
+
+export const countListMembers = migrations.define({
+  table: 'leadListMembers',
+  migrateOne: async (ctx, member) => {
+    await leadListMemberCounts.insertIfDoesNotExist(ctx, member);
+  },
+});
+
+export const recount = migrations.runner([
+  internal.migrations.countLeads,
+  internal.migrations.countCompanies,
+  internal.migrations.countDeals,
+  internal.migrations.countActivities,
+  internal.migrations.countListMembers,
+]);
 
 // Brevo was part of the core before it was a plugin. These three empty what it left there; its account is connected again from the plugin's page.
 

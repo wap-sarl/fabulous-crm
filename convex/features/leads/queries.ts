@@ -4,13 +4,19 @@ import { lifecycleChangeSourceValidator } from '../../_lib/validators/lifecycle'
 import { v } from 'convex/values';
 import { pageSizeWithExclusions, sentByExcluded } from '../../lib/campaigns/sample';
 import { paginationOptsValidator } from 'convex/server';
-import { employeeQuery } from '../../_lib/auth';
-import type { QueryCtx } from '../../_generated/server';
-import { ownerNamespaces } from '../../lib/roles/visibility';
-import type { Doc } from '../../_generated/dataModel';
-import { isNotDeleted } from '../../_lib/softDelete';
 import { countLiveLeadsByLifecycleStage, countLiveLeadsByOwner } from '../../lib/leads/aggregates';
 import { loadLifecycleConfig } from '../../lib/leads/lifecycle';
+import { ownerNamespaces } from '../../lib/roles/visibility';
+import { employeeQuery } from '../../_lib/auth';
+import { advancedFilterListIds } from '../../_lib/validators/filters';
+import type { QueryCtx } from '../../_generated/server';
+import type { Doc } from '../../_generated/dataModel';
+import { isNotDeleted } from '../../_lib/softDelete';
+import {
+  filteredLeadsPage,
+  sortDirectionValidator,
+  sortFieldValidator,
+} from '../../lib/leads/tablePage';
 import { normalizeSearchText } from '../../lib/leads/search';
 import {
   leadFilterArgs,
@@ -19,14 +25,6 @@ import {
   matchesLeadFilters,
   loadFilterSubscriptionTypes,
 } from '../../lib/leads/tableFilters';
-
-const sortFieldValidator = v.union(
-  v.literal('recent'),
-  v.literal('lastName'),
-  v.literal('lifecycleStage'),
-  v.literal('leadScore'),
-);
-const sortDirectionValidator = v.union(v.literal('asc'), v.literal('desc'));
 
 /** Each company of the page is read once, and all of them together. */
 async function withCompanyNames(ctx: QueryCtx, page: Doc<'leads'>[]) {
@@ -55,80 +53,43 @@ export const listLeadsPaginated = employeeQuery({
     v.object({ ...docOf('leads').fields, companyName: v.union(v.string(), v.null()) }),
   ),
   handler: async (ctx, args) => {
-    const direction = args.sortDirection ?? 'desc';
-    const sortField = args.sortField ?? 'recent';
+    const result = await filteredLeadsPage(ctx, args);
+    return { ...result, page: await withCompanyNames(ctx, result.page) };
+  },
+});
 
-    const searchTerm = args.search ? normalizeSearchText(args.search) : '';
-    if (searchTerm) {
-      const result = await ctx.db
-        .query('leads')
-        .withSearchIndex('by_searchText', (q) => q.search('searchText', searchTerm))
-        .paginate(args.paginationOpts);
-      const pageIds = result.page.map((lead) => lead._id);
-      const listMemberIds = await loadListMemberIdsForLeads(ctx, args.listIds, pageIds);
-      const advancedListMembers = await loadAdvancedListMembers(ctx, args.advancedFilter, pageIds);
-      const subscriptionTypes = await loadFilterSubscriptionTypes(ctx, args.advancedFilter);
-      return {
-        ...result,
-        page: await withCompanyNames(
-          ctx,
-          result.page.filter((lead) =>
-            matchesLeadFilters(lead, {
-              ...args,
-              search: undefined,
-              listMemberIds,
-              advancedListMembers,
-              subscriptionTypes,
-            }),
-          ),
-        ),
-      };
+const COUNT_PAGE = 2000;
+// Convex reads at most 1024 results of a search.
+const COUNT_SEARCH_PAGE = 1000;
+
+/** The leads a filter lists, counted by stage by the table's own selection: one tally per page. Without a filter, `countLeadsByLifecycleStage` knows without reading them. */
+export const countLeadsPaginated = employeeQuery({
+  args: { paginationOpts: paginationOptsValidator, ...leadFilterArgs },
+  returns: paginationResultValidator(
+    v.object({
+      byStage: v.record(v.string(), v.number()),
+      total: v.number(),
+      // What the page cost, for the caller to stop at its limit.
+      scanned: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    // Each list a filter names is a lookup per lead, and Convex allows 4096 reads a call.
+    const lists = (args.listIds?.length ?? 0) + advancedFilterListIds(args.advancedFilter).length;
+    const most = args.search ? COUNT_SEARCH_PAGE : COUNT_PAGE;
+    const numItems = Math.min(
+      args.paginationOpts.numItems,
+      Math.max(1, Math.floor(most / Math.max(1, lists))),
+    );
+    const result = await filteredLeadsPage(ctx, {
+      ...args,
+      paginationOpts: { ...args.paginationOpts, numItems },
+    });
+    const byStage: Record<string, number> = {};
+    for (const { lifecycleStage } of result.page) {
+      if (lifecycleStage) byStage[lifecycleStage] = (byStage[lifecycleStage] ?? 0) + 1;
     }
-
-    // Only a single-value selection can ride an index range: a multi-select needs a union of ranges, which one cursor cannot do.
-    const singleStage = args.lifecycleStages?.length === 1 ? args.lifecycleStages[0] : undefined;
-    const singleCompany = args.companyIds?.length === 1 ? args.companyIds[0] : undefined;
-
-    const cursor =
-      sortField === 'lastName'
-        ? ctx.db.query('leads').withIndex('by_lastName').order(direction)
-        : sortField === 'leadScore'
-          ? ctx.db.query('leads').withIndex('by_leadScore').order(direction)
-          : sortField === 'lifecycleStage'
-            ? ctx.db.query('leads').withIndex('by_lifecycleStage').order(direction)
-            : singleCompany !== undefined
-              ? ctx.db
-                  .query('leads')
-                  .withIndex('by_company', (q) => q.eq('companyId', singleCompany))
-                  .order(direction)
-              : singleStage !== undefined
-                ? ctx.db
-                    .query('leads')
-                    .withIndex('by_lifecycleStage', (q) => q.eq('lifecycleStage', singleStage))
-                    .order(direction)
-                : ctx.db.query('leads').order(direction);
-
-    const result = await cursor.paginate(args.paginationOpts);
-
-    // Membership is resolved for the page's leads only, a full member set is unbounded; re-checking the indexed predicates is harmless.
-    const pageIds = result.page.map((lead) => lead._id);
-    const listMemberIds = await loadListMemberIdsForLeads(ctx, args.listIds, pageIds);
-    const advancedListMembers = await loadAdvancedListMembers(ctx, args.advancedFilter, pageIds);
-    const subscriptionTypes = await loadFilterSubscriptionTypes(ctx, args.advancedFilter);
-    return {
-      ...result,
-      page: await withCompanyNames(
-        ctx,
-        result.page.filter((lead) =>
-          matchesLeadFilters(lead, {
-            ...args,
-            listMemberIds,
-            advancedListMembers,
-            subscriptionTypes,
-          }),
-        ),
-      ),
-    };
+    return { ...result, page: [{ byStage, total: result.page.length, scanned: numItems }] };
   },
 });
 
@@ -278,6 +239,8 @@ export const countLeadsByLifecycleStage = employeeQuery({
     byStage: v.record(v.string(), v.number()),
     unset: v.number(),
     total: v.number(),
+    // False for a role that does not see every lead: a co-owned one is counted under its primary owner only.
+    exact: v.boolean(),
   }),
   handler: async (ctx) => {
     const config = await loadLifecycleConfig(ctx);
@@ -300,7 +263,7 @@ export const countLeadsByLifecycleStage = employeeQuery({
       for (const owner of namespaces) unset += await countLiveLeadsByOwner(ctx, owner, '');
     }
     const total = Object.values(byStage).reduce((a, b) => a + b, 0) + unset;
-    return { byStage, unset, total };
+    return { byStage, unset, total, exact: namespaces === 'all' || namespaces === 'none' };
   },
 });
 

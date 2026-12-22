@@ -1,3 +1,4 @@
+import { internal } from '../../_generated/api';
 import { refusal } from '../../_lib/refusal';
 import { v } from 'convex/values';
 import { settingsMutation } from '../../_lib/auth';
@@ -15,7 +16,6 @@ import {
   settingsArgs,
 } from '../../lib/config/settings';
 import { DEFAULT_ATTACHMENT_MAX_BYTES } from '../../_lib/validators/attachments';
-import { countLiveLeadsByLifecycleStage } from '../../lib/leads/aggregates';
 import { startScoreRecompute } from '../../lib/scoring/score';
 import { loadLifecycleConfig } from '../../lib/leads/lifecycle';
 import {
@@ -147,7 +147,10 @@ export const updateLifecycleConfig = settingsMutation({
     const previous = await loadLifecycleConfig(ctx);
     for (const stage of previous.stages) {
       if (keys.has(stage.key)) continue;
-      if ((await countLiveLeadsByLifecycleStage(ctx, stage.key)) > 0) {
+      const held = await ctx.runQuery(internal.features.leads.internal.stageHoldsLeads, {
+        stage: stage.key,
+      });
+      if (held) {
         throw refusal('lifecycle_stage_in_use');
       }
     }

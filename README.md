@@ -1193,6 +1193,11 @@ Image multi-stage : build bun (tsc + vite) → `caddy:2-alpine` servant `dist/`
   déploiement tient des données (des pages hébergées vivantes), la première
   écriture d'un plugin inscrit cette liste, et la migration ne fait que
   l'inscrire sans attendre.
+- `bunx convex run migrations:recount '{"reset": true}' --prod` après tout
+  `convex import` : les lignes importées ne passent pas par les triggers, et les
+  compteurs (leads, entreprises, transactions, activités, membres de listes) les
+  ignorent jusque-là. À lancer à tout moment et autant de fois que voulu : une
+  ligne déjà comptée ne l'est pas deux fois.
 - `bunx convex run migrations:recordLogoType --prod` une fois, à la première
   version dont les e-mails système portent le logo : un logo envoyé avant
   qu'on en note le type (`logoImage`) ne figurerait dans aucun e-mail. La

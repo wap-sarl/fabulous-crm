@@ -2,7 +2,15 @@
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { jest } from 'bun:test';
-import type { FunctionArgs, FunctionReturnType, WithoutSystemFields } from 'convex/server';
+import type {
+  FunctionArgs,
+  FunctionReference,
+  FunctionReturnType,
+  PaginationOptions,
+  PaginationResult,
+  WithoutSystemFields,
+} from 'convex/server';
+import { addUp, type Tally } from '../../src/lib/tally';
 import { convexTest, type TestConvex } from 'convex-test';
 import aggregateSchema from '../../node_modules/@convex-dev/aggregate/dist/component/schema';
 import betterAuthSchema from '../../node_modules/@convex-dev/better-auth/dist/component/schema';
@@ -309,3 +317,41 @@ export async function matchingLeads(
   } while (cursor !== null);
   return found;
 }
+
+type Caller = ReturnType<typeof asIdentity>;
+type TotalsQuery = FunctionReference<
+  'query',
+  'public',
+  { paginationOpts: PaginationOptions },
+  PaginationResult<Tally>
+>;
+
+/** The totals of a `count…Paginated` query, gathered as the interface does it; `numItems` small makes it cross pages. */
+export async function totalsOf<Q extends TotalsQuery>(
+  as: Caller,
+  query: Q,
+  args: Omit<FunctionArgs<Q>, 'paginationOpts'>,
+  numItems = 2,
+): Promise<FunctionReturnType<Q>['page'][number]> {
+  const pages: Tally[] = [];
+  let cursor: string | null = null;
+  do {
+    const result: PaginationResult<Tally> = await as.query(query as TotalsQuery, {
+      ...args,
+      paginationOpts: { numItems, cursor },
+    });
+    pages.push(...result.page);
+    // A cursor that never ends is a failure, not a test that never ends.
+    if (pages.length > 1000) throw new Error('the cursor does not end');
+    cursor = result.isDone ? null : result.continueCursor;
+  } while (cursor !== null);
+  return addUp(pages) as FunctionReturnType<Q>['page'][number];
+}
+
+export const leadTotals = (
+  as: Caller,
+  filters: Omit<
+    FunctionArgs<typeof api.features.leads.queries.countLeadsPaginated>,
+    'paginationOpts'
+  > = {},
+) => totalsOf(as, api.features.leads.queries.countLeadsPaginated, filters);

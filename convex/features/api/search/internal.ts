@@ -24,7 +24,7 @@ import { normalizeSearchText } from '../../../lib/leads/search';
 import { isNotDeleted } from '../../../lib/shared/db';
 import schema from '../../../schema';
 import { getCompanyFieldValue } from '../../companies/queries';
-import { getDealFieldValue } from '../../deals/queries';
+import { getDealFieldValue } from '../../../lib/deals/listPage';
 import { page } from '../internal';
 
 // Search (POST /<entity>/search): the advanced-filter engine of the CRM lists, on the public DTOs.

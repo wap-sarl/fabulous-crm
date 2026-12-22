@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { api } from '@crm/lib/backend';
 import type { Doc, PipelineStage } from '@crm/lib/backend';
-import { useAuthQuery } from '@crm/widgets';
 import { Button, Card, ConfirmDialog, IconButton, Switch, toast } from '@crm/design-system';
 import { Pencil, Trash2 } from 'lucide-react';
+import { useDealTotals } from '../hooks/useDealTotals';
 import { formatMoney } from '../../../lib/constants';
 import { useDealActions } from '../hooks/useDealActions';
 import { PipelineGraphEditor } from './PipelineGraphEditor';
@@ -12,13 +11,14 @@ import { PipelineEditDialog } from './PipelineEditDialog';
 
 export function PipelineCard({ pipeline }: { pipeline: Doc<'pipelines'> }) {
   const { updatePipeline, deletePipeline } = useDealActions();
-  const stats = useAuthQuery(api.features.deals.queries.getPipelineStats, {
+  const stats = useDealTotals({
     pipelineId: pipeline._id,
   });
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const countOf = (key: string) => stats?.stages.find((s) => s.key === key)?.count ?? 0;
-  const total = stats ? stats.open.count + stats.won.count + stats.lost.count : 0;
+  const countOf = (key: string) => stats?.byStage[key]?.count ?? 0;
+  const total = stats?.total ?? 0;
+  const { open, won, lost } = stats?.byStatus ?? {};
 
   const remove = async () => {
     try {
@@ -37,8 +37,8 @@ export function PipelineCard({ pipeline }: { pipeline: Doc<'pipelines'> }) {
           <h2 className="truncate text-[15px] font-bold text-ink">{pipeline.name}</h2>
           {stats ? (
             <p className="text-xs text-faint">
-              {stats.open.count} transaction(s) en cours ({formatMoney(stats.open.amount, 'EUR')}) ·{' '}
-              {stats.won.count} gagnée(s) · {stats.lost.count} perdue(s)
+              {open?.count ?? 0} transaction(s) en cours ({formatMoney(open?.amount ?? 0, 'EUR')}) ·{' '}
+              {won?.count ?? 0} gagnée(s) · {lost?.count ?? 0} perdue(s)
             </p>
           ) : null}
         </div>
@@ -97,7 +97,7 @@ export function PipelineCard({ pipeline }: { pipeline: Doc<'pipelines'> }) {
 
       <PipelineEditDialog
         pipeline={pipeline}
-        stageStats={stats?.stages ?? []}
+        countOf={countOf}
         open={editOpen}
         onOpenChange={setEditOpen}
       />

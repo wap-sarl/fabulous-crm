@@ -33,7 +33,7 @@ function toQueryArgs(filters: LeadFilters) {
   };
 }
 
-/** Cursor pagination: the server reads one index-ordered page per request, never the whole table, so there is no exact filtered total and callers rely on `hasMore`. */
+/** Cursor pagination: the server reads one index-ordered page per request, never the whole table, so it knows no total: `useLeadCounts` counts apart. */
 export function useLeadsPaginated(filters: LeadFilters) {
   const args = toQueryArgs(filters);
   // usePaginatedQuery resets its cursor when args change; the key only scopes the auto-fetch budget to the current filter and sort.

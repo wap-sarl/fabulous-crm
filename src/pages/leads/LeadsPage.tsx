@@ -8,7 +8,9 @@ import { Copy, Plus, Trash2, Upload } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { useEmployees } from '../../lib/hooks/useEmployees';
 import { useLeadFilters } from '../../features/leads/hooks/useLeadFilters';
-import { useLeadsPaginated } from '../../features/leads/hooks/useLeadsPaginated';
+import { toFilterArgs, useLeadsPaginated } from '../../features/leads/hooks/useLeadsPaginated';
+import { useLeadCounts } from '../../features/leads/hooks/useLeadCounts';
+import { totalText } from '../../lib/hooks/useTotals';
 import { useLeadActions } from '../../features/leads/hooks/useLeadActions';
 import { usePropertyDefinitions } from '../../features/properties/hooks/usePropertyDefinitions';
 import { useLifecycleConfig } from '../../features/leads/hooks/useLifecycleConfig';
@@ -25,7 +27,8 @@ export function LeadsPage() {
 
   const { filters, setParam, setAdvancedFilter, toggleSort } = useLeadFilters();
   const { results, isLoading, hasMore, loadMore } = useLeadsPaginated(filters);
-  const counts = useAuthQuery(api.features.leads.queries.countLeadsByLifecycleStage, {});
+  // The stages are left out of the filter: each one then says what choosing it would show.
+  const counts = useLeadCounts({ ...toFilterArgs(filters), lifecycleStages: undefined });
   const duplicates = useAuthQuery(api.features.duplicates.queries.countOpenDuplicates, {});
   const lifecycle = useLifecycleConfig();
   const { employees } = useEmployees();
@@ -43,6 +46,14 @@ export function LeadsPage() {
   );
 
   const leads = results ?? [];
+  const stages = filters.lifecycleStages;
+  const total =
+    counts && stages.length > 0
+      ? stages.reduce((sum, stage) => sum + (counts.byStage[stage] ?? 0), 0)
+      : counts?.total;
+  const totalLabel = totalText(
+    counts && total !== undefined ? { total, capped: counts.capped } : undefined,
+  );
 
   // The handlers the rows receive keep their identity: a memoised row re-renders only when its own lead or tick changes.
   const toggleSelect = useCallback(
@@ -108,9 +119,7 @@ export function LeadsPage() {
         subtitle={
           selectedIds.size > 0
             ? `${selectedIds.size} sélectionné(s)`
-            : counts
-              ? `${leads.length} affiché(s) sur ${counts.total} lead(s)`
-              : `${leads.length} lead(s) chargé(s)`
+            : `${leads.length} affiché(s) sur ${totalLabel} lead(s)`
         }
         actions={
           <>

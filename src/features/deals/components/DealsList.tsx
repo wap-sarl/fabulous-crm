@@ -28,6 +28,8 @@ import {
   TableRow,
 } from '@crm/design-system';
 import { ChevronRight, Search } from 'lucide-react';
+import { useDealTotals } from '../hooks/useDealTotals';
+import { totalText } from '../../../lib/hooks/useTotals';
 import { useEmployees } from '../../../lib/hooks/useEmployees';
 import { DEAL_STATUSES, DEAL_STATUS_TONE, formatMoney } from '../../../lib/constants';
 import { usePipelines } from '../hooks/usePipelines';
@@ -93,21 +95,21 @@ export function DealsList({
     return () => clearTimeout(id);
   }, [searchInput, search, setSearchParams]);
 
+  const filterArgs = {
+    pipelineId,
+    statuses: status ? [status as DealStatus] : undefined,
+    ownerIds: owner ? [owner as Id<'users'>] : undefined,
+    search: search || undefined,
+    advancedFilter,
+  };
+  const totals = useDealTotals(filterArgs);
   const {
     results,
     status: loadStatus,
     loadMore,
-  } = useAuthPaginatedQuery(
-    api.features.deals.queries.listDealsPaginated,
-    {
-      pipelineId,
-      statuses: status ? [status as DealStatus] : undefined,
-      ownerIds: owner ? [owner as Id<'users'>] : undefined,
-      search: search || undefined,
-      advancedFilter,
-    },
-    { initialNumItems: LIST_PAGE },
-  );
+  } = useAuthPaginatedQuery(api.features.deals.queries.listDealsPaginated, filterArgs, {
+    initialNumItems: LIST_PAGE,
+  });
   const colSpan = 7 + visibleCols.length;
 
   return (
@@ -151,6 +153,10 @@ export function DealsList({
           catalog={dealFieldCatalog(pipelines, definitions)}
         />
       </div>
+
+      <p className="text-[13px] text-faint" aria-live="polite">
+        {results.length} affichée(s) sur {totalText(totals)} transaction(s)
+      </p>
 
       <div className="rounded-xl border bg-card shadow-card">
         <Table>

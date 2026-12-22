@@ -33,5 +33,6 @@ export async function deleteListMember(
   member: Doc<'leadListMembers'>,
 ): Promise<void> {
   await ctx.db.delete(member._id);
-  await leadListMemberCounts.delete(ctx, member);
+  // A row the count never saw (`convex import`, before `migrations:recount`) goes all the same.
+  await leadListMemberCounts.deleteIfExists(ctx, member);
 }

@@ -1,3 +1,4 @@
+import { internal } from '../../_generated/api';
 import { refusal, refusalFrom } from '../../_lib/refusal';
 import { v } from 'convex/values';
 import type { Doc } from '../../_generated/dataModel';
@@ -23,7 +24,6 @@ import {
   updateAuditFields,
 } from '../../lib/audit/log';
 import { isNotDeleted } from '../../lib/shared/db';
-import { stageTotals, statusTotals } from '../../lib/deals/aggregates';
 import {
   createDealRecord,
   ensureDefaultPipeline as ensureDefault,
@@ -124,7 +124,11 @@ export const updatePipeline = settingsMutation({
       const kept = new Set(stages.map((s) => s.key));
       for (const stage of pipeline.stages) {
         if (kept.has(stage.key)) continue;
-        if ((await stageTotals(ctx, pipeline._id, stage.key)).count > 0) {
+        const held = await ctx.runQuery(internal.features.deals.internal.holdsDeals, {
+          pipelineId: pipeline._id,
+          stageKey: stage.key,
+        });
+        if (held) {
           throw refusal('pipeline_stage_in_use');
         }
       }
@@ -176,11 +180,10 @@ export const deletePipeline = settingsMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const pipeline = await loadPipeline(ctx, args.pipelineId);
-    for (const status of ['open', 'won', 'lost'] as const) {
-      if ((await statusTotals(ctx, pipeline._id, status)).count > 0) {
-        throw refusal('pipeline_in_use');
-      }
-    }
+    const held = await ctx.runQuery(internal.features.deals.internal.holdsDeals, {
+      pipelineId: pipeline._id,
+    });
+    if (held) throw refusal('pipeline_in_use');
     await ctx.db.patch(pipeline._id, {
       deletedAt: Date.now(),
       isDefault: undefined,
