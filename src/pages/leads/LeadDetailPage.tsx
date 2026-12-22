@@ -18,6 +18,7 @@ import { Link2, Milestone, Pencil, Phone } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { formatAddress } from '../../lib/addresses';
 import { CONSENT_CHANNEL_LABEL, CONSENT_SOURCE_LABEL } from '../../lib/constants';
+import { LeadConsentDialog } from '../../features/subscriptions/components/LeadConsentDialog';
 import { LeadSubscriptions } from '../../features/subscriptions/components/LeadSubscriptions';
 import { LeadFormDialog } from '../../features/leads/components/LeadFormDialog';
 import { LeadNotes } from '../../features/leads/components/LeadNotes';
@@ -49,6 +50,7 @@ export function LeadDetailPage() {
   );
 
   const [editOpen, setEditOpen] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
   const propertyDefinitions = usePropertyDefinitions('lead');
   const lifecycle = useLifecycleConfig();
@@ -205,6 +207,15 @@ export function LeadDetailPage() {
                 {lead.consentSource ? (CONSENT_SOURCE_LABEL[lead.consentSource] ?? '—') : '—'}
               </KeyValueRow>
             </KeyValueList>
+            <Button
+              variant="outline"
+              className="mt-2 w-full"
+              onClick={() => setConsentOpen(true)}
+              data-testid="edit-consent"
+            >
+              <Pencil className="h-4 w-4" />
+              Modifier les consentements
+            </Button>
             <Button variant="ghost" className="mt-2 w-full" onClick={copyConsentLink}>
               <Link2 className="h-4 w-4" />
               Copier le lien du centre de préférences
@@ -220,6 +231,7 @@ export function LeadDetailPage() {
       </div>
 
       <LogCallDialog open={callOpen} onOpenChange={setCallOpen} links={{ leadId: lead._id }} />
+      {consentOpen && <LeadConsentDialog lead={lead} onClose={() => setConsentOpen(false)} />}
       <LeadFormDialog
         open={editOpen}
         onOpenChange={setEditOpen}

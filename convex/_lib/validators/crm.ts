@@ -129,7 +129,7 @@ export const campaignChannelValidator = v.union(v.literal('email'), v.literal('s
 /** 'marketing' gates the recipients on consent; for SMS it is also Brevo's `type`, which applies its opt-out and quiet-hours rules. */
 export const messageTypeValidator = v.union(v.literal('marketing'), v.literal('transactional'));
 
-/** Left out on purpose: `marketingConsent` (consent changes only through the consent link), `assignedTo` (a users id, not authorable in the composer) and `address` (composite). */
+/** Left out on purpose: `marketingConsent` (a consent changes with its proof, never by a click on a link), `assignedTo` (a users id, not authorable in the composer) and `address` (composite). */
 export const trackedLinkStandardFieldValidator = v.union(
   v.literal('firstName'),
   v.literal('lastName'),

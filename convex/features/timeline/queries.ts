@@ -151,6 +151,8 @@ export const listLeadTimeline = employeeQuery({
         to: subscriptionStatusValidator,
         source: consentSourceValidator,
         fromAddress: v.boolean(),
+        userName: v.union(v.string(), v.null()),
+        note: v.union(v.string(), v.null()),
       }),
     ),
   ),

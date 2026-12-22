@@ -9,7 +9,7 @@ import {
   type TimelineWindow,
   withinWindow,
 } from './pagination';
-import type { TimelineEvent } from './events';
+import { SYSTEM_ACTOR, type TimelineEvent } from './events';
 
 /** Memoized point reads shared by every event built for one page. */
 export function docLoader(ctx: QueryCtx) {
@@ -48,16 +48,6 @@ function fetchRows<T>(
 ): Promise<T[]> {
   return limit === undefined ? query.collect() : query.take(limit);
 }
-
-/** Who signs an audit entry no employee or API key made: the system writer named by `metadata.source`. */
-const SYSTEM_ACTOR: Record<string, string> = {
-  public_link: 'Lien de préférences',
-  sms_stop: 'Réponse STOP par SMS',
-  email_unsubscribe: 'Désinscription email',
-  tracked_link: 'Lien de campagne',
-  workflow: 'Workflow',
-  form: 'Formulaire public',
-};
 
 export type SourceFactory = (
   ctx: QueryCtx,
@@ -336,7 +326,7 @@ export const SOURCES: Record<TimelineKind, SourceFactory> = {
     },
   }),
 
-  consent: (ctx, leadId, { get }) => ({
+  consent: (ctx, leadId, { get, userName }) => ({
     kind: 'consent',
     load: async (w, limit) => {
       const rows = await fetchRows(
@@ -359,6 +349,8 @@ export const SOURCES: Record<TimelineKind, SourceFactory> = {
           to: event.to,
           source: event.source,
           fromAddress: event.ipHash !== undefined,
+          userName: await userName(event.userId),
+          note: event.note ?? null,
         }),
       }));
     },

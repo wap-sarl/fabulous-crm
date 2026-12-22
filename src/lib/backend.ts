@@ -77,6 +77,7 @@ export {
   templateSubjectSchema,
 } from '../../convex/_lib/validators/emailTemplates';
 export {
+  CONSENT_NOTE_MAX,
   isSubscribed,
   subscriptionDescriptionSchema,
   subscriptionNameSchema,

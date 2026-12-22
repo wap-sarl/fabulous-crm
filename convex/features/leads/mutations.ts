@@ -36,7 +36,7 @@ import {
 import { companyHintValidator, leadImportRowValidator } from '../../_lib/validators/imports';
 import { createLeadRecord } from '../../lib/leads/records';
 
-/** Marketing consent is absent on purpose: it is RGPD data the lead controls, set only through the public consent link, never by an authenticated path. */
+/** Marketing consent is absent on purpose: it is RGPD data the lead controls, recorded with its proof through `updateLeadConsent` (features/consent), never as a plain field. */
 const leadRowArgs = {
   firstName: v.string(),
   lastName: v.string(),
@@ -119,7 +119,7 @@ export const updateLead = employeeMutation({
   },
   returns: v.id('leads'),
   handler: async (ctx, args) => {
-    // Marketing consent is not an accepted field: it is RGPD data the lead controls, changed only through the public consent link.
+    // Marketing consent is not an accepted field: it is changed with its proof through `updateLeadConsent` (features/consent).
     const { leadId, email, customProperties, lifecycleStage, companyId, ...rest } = args;
     const lead = await ctx.db.get(leadId);
     if (!lead || lead.deletedAt != null) {
