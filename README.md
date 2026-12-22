@@ -182,7 +182,7 @@ workspaces.
   Les canaux viennent d'un registre (`convex/lib/notifications/channels`) que la
   page, l'adressage et la mutation lisent tous : un canal n'est proposé que s'il
   peut livrer. Le seul canal du cœur est l'**e-mail**, désactivé par défaut,
-  proposé dès qu'un fournisseur (Brevo ou SMTP) est configuré : la notification
+  proposé dès qu'un fournisseur (plugin d'envoi ou SMTP) est prêt : la notification
   part à l'adresse du compte, dans la mise en page des e-mails système, avec un
   bouton qui ouvre la fiche. Un envoi attend une minute avant de partir : une
   fiche modifiée deux fois dans la minute ne donne qu'un message, qui dit où elle
@@ -248,7 +248,7 @@ workspaces.
   menu ni dans les paramètres, ses fonctions refusent (`plugin_not_installed`) et
   ses adresses publiques répondent 404 ; le désinstaller conserve ses données,
   le réinstaller les retrouve telles quelles. Les plugins : les pages
-  hébergées, Slack, Discord et Aircall, ci-dessous. Un déploiement neuf n'en a aucun ;
+  hébergées, Slack, Discord, Aircall et Brevo, ci-dessous. Un déploiement neuf n'en a aucun ;
   un déploiement antérieur aux plugins garde ceux dont il tient des données.
 - **Pages** (plugin) : des pages hébergées par le déploiement (`GET /p/<slug>`,
   servies sous une politique de sécurité stricte, écrite dans le document
@@ -345,6 +345,26 @@ workspaces.
   Aircall), pas le MP3, valable une heure. Désinstaller le plugin garde la
   connexion : les appels ne sont plus consignés, et le sont de nouveau à la
   réinstallation ; « Déconnecter » supprime le webhook chez Aircall.
+- **Envoi d'e-mails et de SMS** (tags `email-provider`, `sms-provider`) : un
+  plugin d'envoi n'apporte que son API (`convex/lib/messaging/types.ts` : les
+  champs de sa page, connexion, déconnexion, lecture d'un webhook, envoi par
+  canal, modèles et historique s'il en a). Le cœur tient la page de connexion
+  (secrets chiffrés dans `appConfig.messaging.<plugin>`), la route
+  `POST /webhooks/messaging/<plugin>/…` (404 plugin non installé ou non connecté,
+  401 jeton faux, 200 sinon), les campagnes et le choix du fournisseur :
+  *Paramètres → E-mail & SMS* fixe celui par défaut de chaque canal, une campagne
+  peut en prendre un autre. SMTP reste dans le cœur, pour l'e-mail seulement. Un
+  fournisseur choisi par une campagne et déconnecté depuis fait échouer l'envoi,
+  il n'est jamais remplacé ; celui par défaut l'est par le premier qui est prêt.
+  Les webhooks suivent le plugin : créés à la connexion, supprimés à la
+  déconnexion et à la désinstallation, recréés à la réinstallation.
+- **Brevo** (plugin, e-mail et SMS) : un administrateur colle une clé API sur
+  *Paramètres → Brevo*. « Connecter » crée trois webhooks chez Brevo (e-mail,
+  SMS transactionnel et SMS marketing : Brevo classe en marketing un SMS qui
+  porte la mention STOP et ne signale sa réponse que là), avec un jeton propre à
+  la connexion dans l'en-tête `x-webhook-secret`. Pendant que le plugin est
+  désinstallé, les STOP et désinscriptions reçus par Brevo n'arrivent pas dans le
+  CRM.
 - **Formulaires de capture** (*Paramètres → Formulaires*) : formulaires publics
   composés de champs standard ou de propriétés personnalisées, à intégrer par
   un script (`GET /forms/<id>/embed.js`, l'élément cible par `data-target`,
@@ -484,17 +504,18 @@ workspaces.
   journalisé dans `lifecycleStageHistory` ; les workflows disposent d'une
   étape « Changer le statut ». Le placeholder `{{ params.status }}` des
   campagnes renvoie le libellé du statut.
-- **Campagnes** : création de campagnes email Brevo (template + destinataires
-  filtrés), suivi des envois (`campaignSends`), statuts ; **échantillon
+- **Campagnes** : création de campagnes e-mail ou SMS (contenu ou modèle du
+  fournisseur, destinataires filtrés) ; quand plusieurs fournisseurs sont prêts, la
+  campagne choisit le sien et le garde jusqu'au bout, relances comprises, suivi des envois (`campaignSends`), statuts ; **échantillon
   aléatoire** (une part des contacts correspondants, tirée à la préparation) et
   **exclusion** des destinataires d'autres campagnes ; **suppression** d'une
   campagne (douce : ses envois, événements et liens suivis restent, un STOP ou
   un clic sur un message déjà parti continue d'être reconnu) ; « Relancer les
   échecs » ne remet en file que les envois en échec. Tout SMS porte la mention
-  « STOP au [STOP_CODE] » (code court Brevo, insérable par un bouton) : Brevo
-  le classe alors en marketing, d'où les deux webhooks SMS, et une réponse STOP
+  « STOP au [STOP_CODE] » (code court du fournisseur, insérable par un bouton) ;
+  une réponse STOP
   reçue comme simple réponse retire le consentement SMS ; l'événement
-  « désinscription » de Brevo est compté sur l'envoi, un clic sur le lien de
+  « désinscription » du fournisseur est compté sur l'envoi, un clic sur le lien de
   consentement reste un clic (le centre de préférences dit ce que la personne a
   décidé). Un corps HTML importé est
   refusé au-delà de 800 Ko (le document Convex plafonne à 1 Mio) ; le mode
@@ -833,7 +854,8 @@ bunx convex run seed/devEmployee:createDevEmployee '{"email":"you@example.com","
 ```
 
 La connexion passe ensuite par un code envoyé par e-mail : il faut un
-fournisseur d'e-mail configuré (Brevo ou SMTP, *Paramètres → E-mail*), et
+fournisseur d'e-mail configuré (plugin d'envoi ou SMTP ; en ligne de commande :
+[Fournisseurs d'e-mails et de SMS](#fournisseurs-de-mails-et-de-sms)), et
 l'adresse dans `DEV_WHITELIST_EMAILS` si la liste est définie. Il n'existe pas
 de porte dérobée de session.
 
@@ -859,17 +881,13 @@ d'environnement du conteneur — pas de rebuild par environnement.
 | `SETUP_TOKEN` | **oui** au premier démarrage | Jeton exigé par l'assistant de configuration initiale (`/setup`). Sans lui, l'assistant refuse de démarrer. Générer avec `bunx convex env set SETUP_TOKEN $(openssl rand -hex 32)`. Voir [Configuration initiale](#configuration-initiale). |
 | `SITE_URL` | **oui** (auth) | Origine(s) de la SPA. Sert à Better Auth (`trustedOrigins` + transport de session `crossDomain`, cible des redirections après connexion) **et** de base aux liens email/consentement (en secours de `appConfig.appUrl`). Plusieurs origines séparées par des virgules ; ex. `https://crm.example.com`. Sans elle, les connexions social/email sont refusées. |
 | `BETTER_AUTH_SECRET` | **oui** en prod | Secret de signature des sessions Better Auth. Générer avec `bunx convex env set BETTER_AUTH_SECRET $(openssl rand -hex 32)`. Absent = secret éphémère (sessions invalidées à chaque déploiement). |
-| `BREVO_API_KEY` | **oui** pour les emails et SMS | Envoi des liens de connexion (email OTP, plugin Better Auth) et des campagnes email/SMS (même clé pour l'API SMS transactionnel) |
 | `FHIR_API_KEY` | non (requis pour la vérif. RPPS) | Clé de l'API FHIR Annuaire Santé (`gateway.api.esante.gouv.fr`), envoyée en en-tête `ESANTE-API-KEY`. Utilisée par l'action `features/practitionerInfo/actions.verifyRpps` pour vérifier un numéro RPPS (propriété personnalisée de type `rpps`). Sans elle, la vérification renvoie une erreur mais la saisie reste possible. |
 | `CRM_APP_URL` | ~~déprécié~~ | Ancien nom de l'origine SPA — repli si `SITE_URL` est absente. Utiliser `SITE_URL`. |
-| `DEV_WHITELIST_EMAILS` | dev | Liste blanche emails (séparée par virgules) : tout envoi email Brevo vers un destinataire hors liste est bloqué ; vide = tout passe (comportement prod) |
-| `DEV_WHITELIST_PHONES` | dev | Liste blanche numéros (séparée par virgules, format E.164 ex. `+33612345678`) : tout envoi SMS Brevo vers un numéro hors liste est bloqué ; vide = tout passe (comportement prod) |
+| `DEV_WHITELIST_EMAILS` | dev | Liste blanche emails (séparée par virgules) : tout envoi d'e-mail vers un destinataire hors liste est bloqué ; vide = tout passe (comportement prod) |
+| `DEV_WHITELIST_PHONES` | dev | Liste blanche numéros (séparée par virgules, format E.164 ex. `+33612345678`) : tout envoi de SMS vers un numéro hors liste est bloqué ; vide = tout passe (comportement prod) |
 | `EMAIL_SENDER_NAME` | prod | Nom d'expéditeur des emails (défaut `CRM`) — secours si non défini dans la config runtime |
-| `EMAIL_SENDER_EMAIL` | prod | Adresse d'expéditeur des emails (défaut `noreply@example.com`) — le domaine doit être un expéditeur Brevo vérifié ; secours si non défini dans la config runtime |
-| `BREVO_SMS_SENDER` | **oui** pour les SMS | Nom d'expéditeur affiché sur les SMS (ID alphanumérique Brevo, ≤ 11 caractères ; défaut `CRM`) |
-| `BREVO_WEBHOOK_SECRET` | non (requis pour les webhooks) | Secret des webhooks Brevo au niveau compte (`/webhooks/brevo/email` et `/webhooks/brevo/sms`). Envoyé dans l'en-tête `x-webhook-secret` fixé à l'enregistrement (`registerBrevoEmailWebhook` / `registerBrevoSmsWebhook`) — jamais dans l'URL. Générer avec `bunx convex env set BREVO_WEBHOOK_SECRET $(openssl rand -hex 32)`. Absent = webhooks désactivés. |
-| `BREVO_SMS_WEBHOOK_SECRET` | non (recommandé pour le STOP SMS) | Secret **dédié** du webhook SMS par message (`webUrl` posé sur chaque envoi) : les webhooks par message de Brevo ne peuvent pas envoyer d'en-tête, ce secret voyage donc dans l'URL — d'où une valeur distincte, révocable sans toucher au secret de compte. Repli sur `BREVO_WEBHOOK_SECRET` si absente. Générer avec `bunx convex env set BREVO_SMS_WEBHOOK_SECRET $(openssl rand -hex 32)`. |
-| `SECRETS_KEY` | non (**oui** en hébergement) | Clé maître, 32 octets en hexadécimal, qui chiffre les secrets stockés dans `appConfig` (clé et secret webhook Brevo, mot de passe SMTP, secrets des fournisseurs sociaux et SSO) en AES-256-GCM avant écriture ; ils ne sont déchiffrés qu'au point d'usage, jamais renvoyés au navigateur. Absente : les secrets restent en clair, avec un avertissement dans les journaux au premier écrit. Générer avec `bunx convex env set SECRETS_KEY $(openssl rand -hex 32)`, puis chiffrer l'existant avec `bunx convex run migrations:run '{"fn":"migrations:encryptAppConfigSecrets"}'`. Rotation : `docs/secrets.md`. |
+| `EMAIL_SENDER_EMAIL` | prod | Adresse d'expéditeur des emails (défaut `noreply@example.com`) — le domaine doit être vérifié chez le fournisseur ; secours si non défini dans la config runtime |
+| `SECRETS_KEY` | non (**oui** en hébergement) | Clé maître, 32 octets en hexadécimal, qui chiffre les secrets stockés dans `appConfig` (identifiants et jetons des plugins d'envoi et de téléphonie, mot de passe SMTP, secrets des fournisseurs sociaux et SSO) en AES-256-GCM avant écriture ; ils ne sont déchiffrés qu'au point d'usage, jamais renvoyés au navigateur. Absente : les secrets restent en clair, avec un avertissement dans les journaux au premier écrit. Générer avec `bunx convex env set SECRETS_KEY $(openssl rand -hex 32)`, puis chiffrer l'existant avec `bunx convex run migrations:run '{"fn":"migrations:encryptAppConfigSecrets"}'`. Rotation : `docs/secrets.md`. |
 | `SECRETS_KEY_NEXT` | non | Nouvelle clé pendant une rotation : les écritures l'utilisent, les lectures essaient les deux. Voir `docs/secrets.md`. |
 | `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET`, `CONNECTOR_MICROSOFT_CLIENT_ID`, `CONNECTOR_MICROSOFT_CLIENT_SECRET` | non | Application OAuth « gérée » d'un fournisseur de connecteurs, fournie par l'hébergeur : utilisée quand l'organisation n'a pas configuré et activé la sienne dans Réglages → Intégrations. Voir `docs/connectors.md`. |
 | `OAUTH_CALLBACK_BASE` | non | Origine d'un répartiteur de callback OAuth : quand elle est définie, l'adresse de redirection des connecteurs devient `${OAUTH_CALLBACK_BASE}/oauth/callback`, et le répartiteur renvoie le navigateur vers `/connectors/callback` de ce déploiement. Le code est toujours échangé ici, jamais par le répartiteur. Absente : `${CONVEX_SITE_URL}/connectors/callback`. |
@@ -882,34 +900,30 @@ d'environnement du conteneur — pas de rebuild par environnement.
 > fournisseurs sociaux (Google…) sont stockés dans la table Convex singleton
 > `appConfig`, renseignée par l'assistant de configuration initiale. Les variables
 > d'environnement restantes servent de secours (`EMAIL_SENDER_*`)
-> ou de secret/config déploiement (`SETUP_TOKEN`, `BREVO_API_KEY`, `SITE_URL`,
+> ou de secret/config déploiement (`SETUP_TOKEN`, `SITE_URL`,
 > `BETTER_AUTH_SECRET`). `CONVEX_SITE_URL` est injectée automatiquement par Convex
 > et sert d'origine aux routes/callbacks Better Auth — rien à définir.
 
-### Rotation des secrets webhook Brevo
+### Fournisseurs d'e-mails et de SMS
 
-Les deux secrets se tournent indépendamment, sans interruption de service :
+Aucune variable d'environnement : les identifiants d'un plugin d'envoi se
+saisissent dans sa page (*Paramètres → Plugins*), ceux de SMTP dans *Paramètres →
+E-mail & SMS*.
 
-1. **Secret de compte (`BREVO_WEBHOOK_SECRET`)** — en-têtes des webhooks
-   e-mail et SMS entrants :
-   ```bash
-   bunx convex env set BREVO_WEBHOOK_SECRET $(openssl rand -hex 32) --prod
-   bunx convex run features/campaigns/actions:registerBrevoEmailWebhook --prod
-   bunx convex run features/campaigns/actions:registerBrevoSmsWebhook --prod     # les deux types, transactionnel et marketing
-   bunx convex run features/campaigns/actions:backfillBrevoEmailEvents '{"days":2}' --prod   # rejoue les événements e-mail manqués (webhook absent ou mal pointé ; Brevo les garde 90 jours)
-   ```
-   L'enregistrement met à jour l'en-tête `x-webhook-secret` chez Brevo ; les
-   routes comparent en temps constant et acceptent immédiatement la nouvelle
-   valeur.
-2. **Secret SMS par message (`BREVO_SMS_WEBHOOK_SECRET`)** — présent dans le
-   `webUrl` de chaque SMS envoyé :
-   ```bash
-   bunx convex env set BREVO_SMS_WEBHOOK_SECRET $(openssl rand -hex 32) --prod
-   ```
-   Prend effet pour les envois suivants. Attention : les événements des SMS déjà
-   partis porteront encore l'ancien `webUrl` — tourner ce secret hors d'une
-   campagne en cours, ou accepter la perte des événements tardifs (STOP compris)
-   des messages déjà envoyés.
+- **Personne ne peut plus se connecter faute de fournisseur** (déploiement neuf,
+  plugin déconnecté) : installer et connecter un plugin en ligne de commande.
+  ```bash
+  bunx convex run features/messaging/actions:connectFromCli '{"plugin":"brevo","credentials":{"apiKey":"<clé>","smsSender":"CRM"}}' --prod
+  ```
+- **Changer de clé ou renouveler le jeton des webhooks** : « Déconnecter » puis
+  « Connecter ». Chaque connexion crée ses webhooks avec un jeton neuf ; le SMS
+  déjà parti garde une adresse de suivi signée avec l'ancien, ses événements
+  tardifs sont donc refusés.
+- **Rejouer les événements e-mail manqués** (webhook absent ; Brevo les garde
+  90 jours) :
+  ```bash
+  bunx convex run features/messaging/actions:backfillEmailEvents '{"plugin":"brevo","days":2}' --prod
+  ```
 
 ## Configuration initiale
 
@@ -1153,6 +1167,17 @@ Image multi-stage : build bun (tsc + vite) → `caddy:2-alpine` servant `dist/`
 
 ### Après une mise à jour
 
+- `bunx convex run migrations:moveToMessagingPlugins --prod` une fois, à la
+  première version où Brevo est un plugin, juste après le déploiement. Elle efface
+  les anciens identifiants Brevo de la configuration et renomme le fournisseur
+  des campagnes et l'identifiant des envois, pour que les événements encore à
+  venir les retrouvent. Ensuite, installer et connecter Brevo (page du plugin, ou
+  `connectFromCli` ci-dessus) : **d'ici là, rien ne part, codes de connexion
+  compris**, sauf si SMTP est configuré. La connexion supprime chez Brevo les
+  anciens webhooks `/webhooks/brevo/*`, qui répondent désormais 404 ;
+  `backfillEmailEvents` rejoue les événements e-mail reçus entre-temps, pas les
+  STOP des SMS. Les variables `BREVO_*` du déploiement ne servent plus : les
+  retirer.
 - `bunx convex run migrations:installPluginsInUse --prod` une fois, à la
   première version qui connaît les plugins, pour inscrire dans la configuration
   la liste des plugins installés. Rien ne dépend de ce moment : une
@@ -1198,13 +1223,14 @@ Procédure complète pour lancer l'image en local et arriver jusqu'à l'assistan
    bunx convex env set SETUP_TOKEN $(openssl rand -hex 32)         # requis au 1er démarrage
    bunx convex env set SITE_URL https://crm.example.com            # requis (auth) : origine SPA + base des liens email/consentement
    bunx convex env set BETTER_AUTH_SECRET $(openssl rand -hex 32)  # requis en prod : signature des sessions
-   bunx convex env set BREVO_API_KEY <clé>                         # requis pour les emails et SMS
-   bunx convex env set EMAIL_SENDER_EMAIL noreply@example.com      # expéditeur Brevo vérifié
+   bunx convex env set EMAIL_SENDER_EMAIL noreply@example.com      # expéditeur vérifié chez le fournisseur
    bunx convex env set EMAIL_SENDER_NAME "CRM"
-   bunx convex env set BREVO_SMS_SENDER "CRM"                      # requis pour les SMS (≤ 11 car. alphanum.)
-   bunx convex env set BREVO_WEBHOOK_SECRET $(openssl rand -hex 32) # optionnel : désinscription SMS via réponse STOP
    bunx convex env set FHIR_API_KEY <clé>                          # optionnel : vérif. RPPS (Annuaire Santé)
    ```
+   Le premier administrateur se connecte ensuite par un code reçu par e-mail :
+   une fois l'assistant terminé, connecter un plugin d'envoi avec `connectFromCli`
+   ([Fournisseurs d'e-mails et de SMS](#fournisseurs-de-mails-et-de-sms)), sauf
+   si un fournisseur social ou SSO est activé dans l'assistant.
    Liste complète : [Variables d'environnement — Backend](#backend--environnement-du-déploiement-convex-bunx-convex-env-set-).
 
 2. **Construire l'image dev** (`Dockerfile.local`, base `oven/bun` — c'est elle qui
@@ -1232,11 +1258,11 @@ Procédure complète pour lancer l'image en local et arriver jusqu'à l'assistan
    le conteneur — pas d'injection `-e`, qui ne sert qu'à l'image de production.
 
 5. **Ouvrir `/setup`**, saisir le `SETUP_TOKEN`, terminer l'assistant : le premier
-   administrateur est créé et connecté, puis l'assistant se verrouille.
+   administrateur est créé, puis l'assistant se verrouille.
 
 > **Deux niveaux d'environnement distincts.** Le conteneur dev lit les `VITE_*`
 > depuis `.env.local` (monté en volume). `SETUP_TOKEN` et les autres secrets
-> (`BREVO_API_KEY`, expéditeur…) vivent sur le **déploiement Convex**
+> (`BETTER_AUTH_SECRET`, expéditeur…) vivent sur le **déploiement Convex**
 > (`bunx convex env set`) — les placer dans l'environnement du conteneur n'a
 > **aucun effet**, car l'assistant vérifie le jeton côté Convex.
 
@@ -1290,5 +1316,5 @@ voulues : le type de propriété personnalisée `rpps` (numéro de professionnel
 de santé, vérifiable auprès de l'Annuaire Santé) et le seul type d'utilisateur
 `employee`.
 
-Note campagnes : le placeholder Brevo `{{ params.occupation }}` n'est plus
+Note campagnes : le placeholder `{{ params.occupation }}` n'est plus
 alimenté (rend vide) — retirer sa référence des templates Brevo existants.

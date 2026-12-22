@@ -28,7 +28,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOLD = NOTIFICATION_DELIVERY_HOLD_MS;
 const SESSION_TTL_MS = 365 * 24 * 60 * MINUTE;
-const ENV = ['BREVO_API_KEY', 'SECRETS_KEY', 'SECRETS_KEY_NEXT'] as const;
+const ENV = ['SECRETS_KEY', 'SECRETS_KEY_NEXT'] as const;
 const DISCORD = 'https://discord.com/api/webhooks/1239000000000000001/camille-Burst_Token';
 const SLACK = 'https://hooks.slack.com/services/T0BURSTTEST/B0CAMILLE/camilleSecret';
 

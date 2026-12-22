@@ -41,8 +41,8 @@ interface Props {
   onTrackedLinksChange: (links: CampaignTrackedLink[]) => void;
   /** Active custom property definitions (targets of tracked links). */
   propertyDefinitions: PropertyDefinitionRow[];
-  /** Brevo templates require the Brevo email provider; false under SMTP. */
-  templateAvailable?: boolean;
+  /** The provider whose own templates the campaign may use, by name; null when it keeps none. */
+  templateProvider: string | null;
   /** A CRM template loaded into the editor, or the e-mail saved as one: the page keeps its id for the campaign's figures. */
   onLoadTemplate?: (templateId: Id<'emailTemplates'>) => void;
 }
@@ -53,7 +53,7 @@ const MESSAGE_TYPES: { value: MessageType; label: string }[] = [
 ];
 
 const EMAIL_MODES: { value: EmailContentMode; label: string }[] = [
-  { value: 'template', label: 'Template Brevo' },
+  { value: 'template', label: 'Modèle du fournisseur' },
   { value: 'editor', label: 'Éditeur' },
   { value: 'import', label: 'Importer HTML' },
   { value: 'claudeDesign', label: 'Claude Design' },
@@ -130,7 +130,7 @@ export function CampaignContentFields({
   trackedLinks,
   onTrackedLinksChange,
   propertyDefinitions,
-  templateAvailable = true,
+  templateProvider,
   onLoadTemplate,
 }: Props) {
   const [importFileName, setImportFileName] = useState<string | null>(null);
@@ -166,7 +166,7 @@ export function CampaignContentFields({
       // The label is the visible text of the anchor; its href is substituted per recipient at send time.
       editorRef.current?.insertLink(token, link.label);
     }
-    // Template mode: nothing to insert — the Brevo template references the key.
+    // Template mode: nothing to insert — the provider's template references the key.
   };
 
   const handleRemoveLink = (link: CampaignTrackedLink) => {
@@ -224,7 +224,7 @@ export function CampaignContentFields({
         « Marketing » ne cible que les inscrits à l’abonnement choisi, ou à défaut les leads ayant
         consenti à ce canal (filtre ajouté automatiquement, modifiable)
         {channel === 'sms'
-          ? ' et applique les règles d’opt-out Brevo ; « Transactionnel » n’applique pas de filtre de consentement. La ligne « STOP au [STOP_CODE] » (code court Brevo) est ajoutée dans les deux cas : Brevo traite alors le SMS en marketing.'
+          ? ' et applique les règles d’opt-out du fournisseur ; « Transactionnel » n’applique pas de filtre de consentement. La ligne « STOP au [STOP_CODE] » (code court du fournisseur) est ajoutée dans les deux cas : il peut alors traiter le SMS en marketing.'
           : ' et ajoute par défaut un bloc de désinscription avec le lien de consentement (modifiable) ; « Transactionnel » n’applique pas de filtre de consentement.'}
       </p>
     </div>
@@ -263,30 +263,24 @@ export function CampaignContentFields({
         <span className="mr-2 text-sm font-medium text-ink">Contenu de l’e-mail</span>
         <SegmentedToggle
           options={
-            templateAvailable ? EMAIL_MODES : EMAIL_MODES.filter((m) => m.value !== 'template')
+            templateProvider ? EMAIL_MODES : EMAIL_MODES.filter((m) => m.value !== 'template')
           }
           value={emailMode}
           onChange={selectMode}
         />
-        {!templateAvailable && (
-          <p className="text-xs text-warning">
-            Les modèles Brevo ne sont pas disponibles en mode SMTP. Utilisez l’éditeur.
-          </p>
-        )}
       </div>
 
       {emailMode === 'template' ? (
         <div className="space-y-1.5">
-          <Label htmlFor="template-id">ID du template Brevo</Label>
+          <Label htmlFor="template-id">ID du modèle {templateProvider}</Label>
           <Input
             id="template-id"
-            type="number"
             value={templateId}
             onChange={(e) => onTemplateIdChange(e.target.value)}
             placeholder="ex. 12"
           />
           <p className="text-xs text-muted-foreground">
-            Champs disponibles dans le template : {placeholders.map((p) => p.token).join(', ')}.
+            Champs disponibles dans le modèle : {placeholders.map((p) => p.token).join(', ')}.
           </p>
           <AddTrackedLinkButton onClick={() => setLinkModalOpen(true)} />
           {trackedLinkChips}

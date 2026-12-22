@@ -14,11 +14,7 @@ import {
 } from '../../lib/campaigns/resend';
 import { createAuditFields, updateAuditFields, logAudit } from '../../lib/audit/log';
 import { loadEmailTemplate } from '../../lib/templates/records';
-import {
-  assertChannelDeliverable,
-  resolveBrevo,
-  resolveEmailProvider,
-} from '../../lib/email/provider';
+import { requireProvider } from '../../lib/messaging/providers';
 import { resolveCampaignContent } from '../../lib/campaigns/content';
 import { loadAppConfig } from '../../lib/config/load';
 import { scheduleDrain } from '../../lib/campaigns/drain';
@@ -46,8 +42,10 @@ export const createCampaign = employeeMutation({
     channel: campaignChannelValidator,
     // A filter, resolved server-side in batches: an explicit id array would cap recipients at Convex's 8,192-element array limit.
     filter: v.object(leadFilterArgs),
-    // Exactly one email mode is provided: brevoTemplateId for a template, subject + htmlBody for a custom email.
-    brevoTemplateId: v.optional(v.number()),
+    // `smtp` or a messaging plugin's key, kept for the whole life of the campaign; the default of the channel when omitted.
+    provider: v.optional(v.string()),
+    // Exactly one email mode is provided: providerTemplateId for a template kept at the provider, subject + htmlBody for a custom email.
+    providerTemplateId: v.optional(v.string()),
     subject: v.optional(v.string()),
     htmlBody: v.optional(v.string()),
     // SMS content.
@@ -90,11 +88,8 @@ export const createCampaign = employeeMutation({
       throw refusal('subscription_channel_mismatch');
     }
 
-    // Channels and modes the configured provider cannot serve are rejected up front.
-    const cfg = await loadAppConfig(ctx);
-    const provider = await resolveEmailProvider(cfg);
-    const emailProvider = provider.kind;
-    const smsAvailable = (await resolveBrevo(cfg)).smsAvailable;
+    // Without a provider that can send, the campaign would silently never leave.
+    const provider = requireProvider(await loadAppConfig(ctx), args.channel, args.provider);
 
     // Custom-property definitions are substituted as {{ params.custom_<id> }} and referenced by tracked links.
     const defsById = await loadPropertyDefsById(ctx, 'lead');
@@ -107,10 +102,9 @@ export const createCampaign = employeeMutation({
       });
     }
 
-    const { brevoTemplateId, subject, htmlBody, smsBody } = resolveCampaignContent(
+    const { providerTemplateId, subject, htmlBody, smsBody } = resolveCampaignContent(
       args,
       provider,
-      smsAvailable,
     );
 
     const abTest = args.abTest ? checkAbTest(args.abTest, htmlBody) : undefined;
@@ -125,7 +119,8 @@ export const createCampaign = employeeMutation({
     });
     const campaignId = await ctx.db.insert('campaigns', {
       name,
-      brevoTemplateId,
+      provider: provider.key,
+      providerTemplateId,
       subject,
       htmlBody,
       smsBody,
@@ -133,8 +128,6 @@ export const createCampaign = employeeMutation({
       subscriptionTypeId: messageType === 'marketing' ? args.subscriptionTypeId : undefined,
       templateId: args.channel === 'email' ? args.templateId : undefined,
       channel: args.channel,
-      // A snapshot, so analytics degrade correctly even if the admin later switches providers.
-      emailProvider: args.channel === 'email' ? emailProvider : undefined,
       trackedLinks: trackedLinks.length > 0 ? trackedLinks : undefined,
       // Kept for a scheduled start, and for a start by hand after a cancellation.
       filter: args.filter,
@@ -365,7 +358,7 @@ export const resumeCampaignSending = employeeMutation({
   handler: async (ctx, args) => {
     const campaign = await liveCampaign(ctx, args.campaignId);
     if (campaign.status !== 'stopped') throw refusal('campaign_not_stopped');
-    await assertChannelDeliverable(await loadAppConfig(ctx), campaign.channel ?? 'email');
+    requireProvider(await loadAppConfig(ctx), campaign.channel ?? 'email', campaign.provider);
     // What neither left nor failed is what was cancelled.
     const queued = Math.max(0, campaign.totalCount - campaign.sentCount - campaign.failedCount);
     if (queued > 0) {

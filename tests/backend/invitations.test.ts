@@ -11,11 +11,12 @@ import {
   seedEmployee,
   type SeededEmployee,
   type T,
+  brevoConfig,
 } from './helpers';
 
 const NOW = Date.parse('2026-09-25T10:00:00Z');
 const HOUR = 60 * 60 * 1000;
-const ENV = ['BREVO_API_KEY', 'DEV_WHITELIST_EMAILS'] as const;
+const ENV = ['DEV_WHITELIST_EMAILS'] as const;
 /** Addresses no other test file uses. */
 const GUEST = 'guest.invitations@example.com';
 const OTHER_GUEST = 'other.invitations@example.com';
@@ -56,7 +57,7 @@ async function setup(config: { emailConfigured?: boolean } = {}) {
   await seedConfig(t, {
     appUrl: 'https://crm.example.com/',
     ...(config.emailConfigured !== false && {
-      email: { provider: 'brevo', brevoApiKey: 'xkeysib-test' },
+      ...brevoConfig('xkeysib-test'),
     }),
   });
   return {
@@ -175,17 +176,6 @@ describe('sending an invitation again', () => {
     });
     // The button leads to the app, its trailing slash dropped.
     expect(mails[0].htmlContent).toContain('href="https://crm.example.com"');
-  });
-
-  test('the Brevo key of the environment is enough to send', async () => {
-    const { t, as, admin } = await setup({ emailConfigured: false });
-    process.env.BREVO_API_KEY = 'xkeysib-env';
-    const invitationId = await invite(t, admin, GUEST);
-    expect(
-      await as.mutation(api.features.invitations.mutations.resendInvitation, { invitationId }),
-    ).toBeNull();
-    await runDue(t);
-    expect(mails.map((mail) => mail.to)).toEqual([[{ email: GUEST }]]);
   });
 
   test('an address outside the dev whitelist is not mailed, the rest is done', async () => {

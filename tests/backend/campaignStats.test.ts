@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DAY_MS } from '../../convex/_lib/time';
@@ -12,6 +12,9 @@ import {
   seedEmployee,
   seedLead,
   type T,
+  recordEmailEvent,
+  seedBrevo,
+  recordSmsEvent,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 1, 9, 30, 0);
@@ -20,21 +23,13 @@ const hourOf = (at: number) => String(Math.floor(at / HOUR) * HOUR);
 const fn = internal.features.campaigns.internal;
 
 type World = { t: T; as: ReturnType<typeof asIdentity>; userId: Id<'users'> };
-
-let savedKey: string | undefined;
 beforeEach(() => {
   pinClock(NOW);
   // A Brevo key makes the e-mail provider configured, which a retry checks.
-  savedKey = process.env.BREVO_API_KEY;
-  process.env.BREVO_API_KEY = 'test-brevo-key';
 });
-afterEach(() => {
-  if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-  else process.env.BREVO_API_KEY = savedKey;
-});
-
 async function setup(): Promise<World> {
   const t = createTestConvex();
+  await seedBrevo(t);
   // The clock moves by hours: the session must outlive it.
   const emp = await seedEmployee(t, {
     email: 'agent@example.com',
@@ -162,7 +157,7 @@ describe('the counters of a campaign', () => {
     await w.t.mutation(fn.recordSendResults, {
       campaignId,
       results: [
-        { sendId: sent, status: 'sent', brevoMessageId: 'm-1' },
+        { sendId: sent, status: 'sent', providerMessageId: 'm-1' },
         { sendId: failed, status: 'failed', error: 'refused' },
       ],
     });
@@ -173,8 +168,8 @@ describe('the counters of a campaign', () => {
     });
 
     for (const type of ['opened', 'opened', 'clicked'] as const) {
-      await w.t.mutation(fn.recordBrevoEmailEvent, {
-        brevoMessageId: 'm-1',
+      await recordEmailEvent(w.t, {
+        providerMessageId: 'm-1',
         type,
         eventAt: NOW + 3 * HOUR,
       });
@@ -227,12 +222,12 @@ describe('the counters of a campaign', () => {
     await w.t.mutation(fn.recordSendResults, {
       campaignId,
       results: [
-        { sendId: first._id, status: 'sent', brevoMessageId: 'sms-1' },
-        { sendId: second._id, status: 'sent', brevoMessageId: 'sms-2' },
+        { sendId: first._id, status: 'sent', providerMessageId: 'sms-1' },
+        { sendId: second._id, status: 'sent', providerMessageId: 'sms-2' },
       ],
     });
-    const report = (brevoMessageId: string, msgStatus: string, eventAt: number) =>
-      w.t.mutation(fn.handleSmsEvent, { brevoMessageId, msgStatus, eventAt });
+    const report = (providerMessageId: string, msgStatus: string, eventAt: number) =>
+      recordSmsEvent(w.t, { providerMessageId, msgStatus, eventAt });
 
     await report('sms-1', 'delivered', NOW + 1);
     await report('sms-1', 'delivered', NOW + 2);
@@ -258,12 +253,12 @@ describe('the counters of a campaign', () => {
     await w.t.mutation(fn.recordSendResults, {
       campaignId,
       results: [
-        { sendId: first._id, status: 'sent', brevoMessageId: 'sms-1' },
-        { sendId: second._id, status: 'sent', brevoMessageId: 'sms-2' },
+        { sendId: first._id, status: 'sent', providerMessageId: 'sms-1' },
+        { sendId: second._id, status: 'sent', providerMessageId: 'sms-2' },
       ],
     });
-    const report = (brevoMessageId: string, msgStatus: string, eventAt: number) =>
-      w.t.mutation(fn.handleSmsEvent, { brevoMessageId, msgStatus, eventAt });
+    const report = (providerMessageId: string, msgStatus: string, eventAt: number) =>
+      recordSmsEvent(w.t, { providerMessageId, msgStatus, eventAt });
     await report('sms-1', 'delivered', NOW + 1);
     await report('sms-1', 'replied', NOW + 2);
     await report('sms-1', 'unsubscribed', NOW + 3);
@@ -291,11 +286,11 @@ describe('the counters of a campaign', () => {
     const w = await setup();
     const leadId = await seedLead(w.t, {});
     const campaignId = await insertCampaign(w, { status: 'sent' });
-    const sendId = await insertSend(w, campaignId, leadId, { brevoMessageId: 'm-1' });
+    const sendId = await insertSend(w, campaignId, leadId, { providerMessageId: 'm-1' });
 
     const event = await countDb(() =>
-      w.t.mutation(fn.recordBrevoEmailEvent, {
-        brevoMessageId: 'm-1',
+      recordEmailEvent(w.t, {
+        providerMessageId: 'm-1',
         type: 'opened',
         eventAt: NOW + 1,
       }),
@@ -332,7 +327,7 @@ describe('the counters of a campaign', () => {
     await insertSend(w, older, leadId, { sentAt: NOW + HOUR, deliveredAt: NOW + HOUR + 1 });
     const pending = await insertSend(w, older, leadId, { status: 'pending' });
     await insertSend(w, older, leadId, { status: 'skipped_no_email' });
-    await insertSend(w, newer, leadId, { sentAt: NOW, brevoMessageId: 'm-new' });
+    await insertSend(w, newer, leadId, { sentAt: NOW, providerMessageId: 'm-new' });
 
     // Not counted yet: a send that changes writes nothing, the count will read it as it is then.
     await w.t.mutation(fn.recordSendResults, {
@@ -378,7 +373,7 @@ describe('the counters of a campaign', () => {
     const sends: Id<'campaignSends'>[] = [];
     for (let i = 1; i <= 5; i++) {
       sends.push(
-        await insertSend(w, campaignId, leadId, { sentAt: NOW, brevoMessageId: `m-${i}` }),
+        await insertSend(w, campaignId, leadId, { sentAt: NOW, providerMessageId: `m-${i}` }),
       );
     }
     // Counters that drifted: none of these sends was ever counted, and one row says seven opened.
@@ -391,8 +386,8 @@ describe('the counters of a campaign', () => {
     );
     expect(await statsOf(w, campaignId)).toMatchObject({ opened: 7, sentByHour: {} });
     const open = (number: number) =>
-      w.t.mutation(fn.recordBrevoEmailEvent, {
-        brevoMessageId: `m-${number}`,
+      recordEmailEvent(w.t, {
+        providerMessageId: `m-${number}`,
         type: 'opened',
         eventAt: NOW + number,
       });
@@ -419,7 +414,7 @@ describe('the counters of a campaign', () => {
     sends.push(await insertSend(w, campaignId, leadId, { status: 'pending' }));
     await w.t.mutation(fn.recordSendResults, {
       campaignId,
-      results: [{ sendId: sends[5], status: 'sent', brevoMessageId: 'm-6' }],
+      results: [{ sendId: sends[5], status: 'sent', providerMessageId: 'm-6' }],
     });
 
     expect(await countToTheEnd(w, campaignId)).toBe(2);

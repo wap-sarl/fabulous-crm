@@ -60,12 +60,14 @@ describe('the catalogue', () => {
       'slack',
       'discord',
       'aircall',
+      'brevo',
     ]);
     expect(PLUGINS.map((plugin) => plugin.tags)).toEqual([
       ['public-pages'],
       ['discussion-channel'],
       ['discussion-channel'],
       ['telephony'],
+      ['email-provider', 'sms-provider'],
     ]);
     expect(pluginKeySchema.safeParse('landing-pages').success).toBe(true);
     expect(pluginKeySchema.safeParse('quotes').success).toBe(false);
@@ -111,6 +113,16 @@ describe('the catalogue', () => {
         description: PLUGINS[3].description,
         tags: ['telephony'],
         icon: 'Phone',
+        installed: false,
+        publicUrls: [],
+        morePublicUrls: false,
+      },
+      {
+        key: 'brevo',
+        name: 'Brevo',
+        description: PLUGINS[4].description,
+        tags: ['email-provider', 'sms-provider'],
+        icon: 'Send',
         installed: false,
         publicUrls: [],
         morePublicUrls: false,
@@ -241,6 +253,7 @@ describe('a deployment from before the catalogue', () => {
       { key: 'slack', installed: false },
       { key: 'discord', installed: false },
       { key: 'aircall', installed: false },
+      { key: 'brevo', installed: false },
     ]);
 
     await t.mutation(internal.migrations.addPluginsInUse, {});

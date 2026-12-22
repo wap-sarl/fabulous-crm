@@ -6,11 +6,11 @@ import type { CampaignTrackedLink } from '../../_lib/validators/crm';
 import type { LifecycleConfig } from '../../_lib/validators/lifecycle';
 import { consentOrigin } from '../config/appUrl';
 import { loadAppConfig } from '../config/load';
-import { assertChannelDeliverable } from '../email/provider';
 import { deferUnlessAllowed, trySend } from '../extensions/gates';
+import { requireProvider } from '../messaging/providers';
 import { loadLifecycleConfig } from '../leads/lifecycle';
 import { loadPropertyDefsById, type PropertyDefinitionDoc } from '../properties/definitions';
-import { toBrevoRecipient } from '../sms/brevo';
+import { smsRecipientOf } from '../sms/recipient';
 import { scheduleDrain } from './drain';
 import { buildSendParams } from './params';
 import { loadSendAt } from './sendTime';
@@ -65,7 +65,7 @@ export async function requeueSend(
     status: 'pending' as const,
     sendAt: remat.optimized ? await loadSendAt(ctx, send.leadId, now) : now,
     error: undefined,
-    brevoMessageId: undefined,
+    providerMessageId: undefined,
     openedAt: undefined,
     clickedAt: undefined,
     sentAt: undefined,
@@ -82,7 +82,7 @@ export async function requeueSend(
       ...reset,
       email: remat.isSms ? undefined : contact,
       phone: remat.isSms ? contact : undefined,
-      smsRecipient: remat.isSms ? (toBrevoRecipient(contact) ?? undefined) : undefined,
+      smsRecipient: remat.isSms ? (smsRecipientOf(contact) ?? undefined) : undefined,
       params,
     });
     for (const { linkKey, token } of tokens) {
@@ -118,7 +118,7 @@ export async function settledCampaign(
     throw refusal('campaign_sending');
   }
   if (sending) {
-    await assertChannelDeliverable(await loadAppConfig(ctx), campaign.channel ?? 'email');
+    requireProvider(await loadAppConfig(ctx), campaign.channel ?? 'email', campaign.provider);
   }
   return campaign;
 }

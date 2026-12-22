@@ -103,8 +103,6 @@ const FUNCTIONS = [
   api.features.companies.mutations.deleteCompany,
   api.features.config.queries.getLifecycleConfig,
   api.features.config.queries.getPublicConfig,
-  internal.features.campaigns.actions.registerBrevoEmailWebhook,
-  internal.features.campaigns.actions.registerBrevoSmsWebhook,
   internal.features.campaigns.actions.sendCampaignBatch,
   internal.features.campaigns.internal.prepareCampaignBatch,
   api.features.campaigns.mutations.createCampaign,

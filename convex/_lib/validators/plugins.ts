@@ -1,10 +1,15 @@
 import { z } from 'zod';
 
 /** What kind of thing a plugin is: the core browses the catalogue by tag, never by name. */
-export type PluginTag = 'discussion-channel' | 'public-pages' | 'telephony';
+export type PluginTag =
+  | 'discussion-channel'
+  | 'public-pages'
+  | 'telephony'
+  | 'email-provider'
+  | 'sms-provider';
 
 /** The icons a plugin may ask for, by the name lucide gives them; the frontend keeps the drawing. */
-export type PluginIcon = 'PanelsTopLeft' | 'MessagesSquare' | 'MessageCircle' | 'Phone';
+export type PluginIcon = 'PanelsTopLeft' | 'MessagesSquare' | 'MessageCircle' | 'Phone' | 'Send';
 
 /** An entry of the menu or a tab of the settings page that a plugin brings; the frontend maps the path to the page. */
 interface PluginPlacement {
@@ -63,6 +68,14 @@ const CATALOGUE = [
       'La téléphonie Aircall : « Appeler » sur la fiche d’un contact envoie son numéro dans l’application Aircall de la personne, et chaque appel terminé est consigné en activité sur le contact.',
     tags: ['telephony'],
     settings: { group: 'Téléphonie', label: 'Aircall', path: '/settings/aircall', icon: 'Phone' },
+  },
+  {
+    key: 'brevo',
+    name: 'Brevo',
+    description:
+      'L’envoi des e-mails et des SMS par Brevo : campagnes, workflows et messages du CRM, avec les remises, les ouvertures, les clics et les désinscriptions en retour.',
+    tags: ['email-provider', 'sms-provider'],
+    settings: { group: 'Canaux', label: 'Brevo', path: '/settings/brevo', icon: 'Send' },
   },
 ] as const satisfies readonly PluginEntry[];
 

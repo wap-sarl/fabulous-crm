@@ -1,13 +1,16 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
-import { asIdentity, createTestConvex, pinClock, seedConfig, seedEmployee } from './helpers';
+import {
+  asIdentity,
+  createTestConvex,
+  pinClock,
+  seedEmployee,
+  recordEmailEvent,
+  seedBrevo,
+} from './helpers';
 
 const NOW = Date.parse('2026-10-13T10:00:00Z');
-
-beforeAll(() => {
-  process.env.BREVO_API_KEY = 'test-brevo-key';
-});
 
 type As = ReturnType<typeof asIdentity>;
 
@@ -15,7 +18,7 @@ type As = ReturnType<typeof asIdentity>;
 async function setup() {
   const t = createTestConvex();
   pinClock(NOW);
-  await seedConfig(t);
+  await seedBrevo(t);
   const admin = await seedEmployee(t, { email: 'admin@example.com', role: 'admin' });
   const nina = await seedEmployee(t, { email: 'nina@example.com', role: 'member' });
   const marc = await seedEmployee(t, { email: 'marc@example.com', role: 'member' });
@@ -233,16 +236,16 @@ describe('email templates', () => {
       results: sends.map((send, i) => ({
         sendId: send._id,
         status: 'sent' as const,
-        brevoMessageId: `m-${i}`,
+        providerMessageId: `m-${i}`,
       })),
     });
-    await t.mutation(internal.features.campaigns.internal.recordBrevoEmailEvent, {
-      brevoMessageId: 'm-0',
+    await recordEmailEvent(t, {
+      providerMessageId: 'm-0',
       type: 'opened',
       eventAt: NOW + 1,
     });
-    await t.mutation(internal.features.campaigns.internal.recordBrevoEmailEvent, {
-      brevoMessageId: 'm-0',
+    await recordEmailEvent(t, {
+      providerMessageId: 'm-0',
       type: 'clicked',
       eventAt: NOW + 2,
       url: 'https://example.com',

@@ -472,9 +472,9 @@ const tables = {
     .index('by_lead', ['leadId'])
     // Whether one contact has a send in one campaign: the exclusions of a new campaign.
     .index('by_lead_campaign', ['leadId', 'campaignId'])
-    // Correlates Brevo SMS webhook events (STOP opt-outs) back to the lead.
-    .index('by_brevoMessageId', ['brevoMessageId'])
-    // Correlates inbound SMS events by recipient phone: an inbound STOP carries a fresh messageId that won't match by_brevoMessageId.
+    // Correlates the providers' webhook events back to the send.
+    .index('by_providerMessageId', ['providerMessageId'])
+    // Correlates inbound SMS events by recipient phone: an inbound STOP carries a fresh messageId that won't match by_providerMessageId.
     .index('by_smsRecipient', ['smsRecipient']),
 
   // Per-recipient tracked-link tokens, resolved by the public GET /l/<token> HTTP route.

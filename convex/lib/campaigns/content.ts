@@ -1,12 +1,7 @@
 import { refusal } from '../../_lib/refusal';
 import { HTML_BODY_MAX_BYTES } from '../../_lib/validators/crm';
-import { follows, positiveIntSchema } from '../../_lib/validators/fields';
-import {
-  EMAIL_PROVIDER_REQUIRED,
-  type ResolvedEmailProvider,
-  isEmailProviderConfigured,
-  SMS_PROVIDER_REQUIRED,
-} from '../email/provider';
+import type { ProviderOption } from '../messaging/providers';
+import { messagingPlugins } from '../plugins/registry';
 
 /** Stored inline on the campaign row, which Convex caps at 1 MiB: an HTML body past the ceiling, measured in UTF-8 bytes, is refused; embedded images must be hosted instead. */
 export function assertHtmlBodySize(html: string): void {
@@ -19,28 +14,21 @@ export function assertHtmlBodySize(html: string): void {
 }
 
 export type CampaignContent = {
-  brevoTemplateId?: number;
+  providerTemplateId?: string;
   subject?: string;
   htmlBody?: string;
   smsBody?: string;
 };
 
-/** The content of a campaign for its channel and mode, refused when the provider cannot serve it: SMS needs Brevo and a body; a custom e-mail a subject and a configured provider; a Brevo template its id, and Brevo. */
+/** The content of a campaign for its channel and mode, refused when its provider cannot serve it: a SMS needs a body; a custom e-mail a subject; a template of the provider its id, and a provider that keeps templates. */
 export function resolveCampaignContent(
   args: { channel: 'email' | 'sms' } & CampaignContent,
-  provider: ResolvedEmailProvider,
-  smsAvailable: boolean,
+  provider: ProviderOption,
 ): CampaignContent {
   if (args.channel === 'sms') {
-    // SMS is Brevo-only, independent of the email provider.
-    if (!smsAvailable) throw refusal('sms_provider_required', { message: SMS_PROVIDER_REQUIRED });
     const smsBody = args.smsBody?.trim();
     if (!smsBody) throw refusal('sms_body_required', { message: 'Le message SMS est requis.' });
     return { smsBody };
-  }
-  // Without a usable provider (Brevo key or SMTP host) the campaign would silently never send.
-  if (!isEmailProviderConfigured(provider)) {
-    throw refusal('email_provider_required', { message: EMAIL_PROVIDER_REQUIRED });
   }
   const htmlBody = args.htmlBody?.trim();
   if (htmlBody) {
@@ -52,15 +40,19 @@ export function resolveCampaignContent(
     }
     return { subject, htmlBody };
   }
-  // Brevo merges a template server-side, so templates are unavailable under SMTP.
-  if (provider.kind === 'smtp') {
-    throw refusal('brevo_template_unavailable', {
-      message:
-        'Les modèles Brevo ne sont pas disponibles en mode SMTP. Utilisez un e-mail personnalisé.',
+  // The provider merges its templates on its side.
+  const templates = messagingPlugins('email').find((p) => p.key === provider.key)?.provider.email
+    ?.templates;
+  if (!templates) {
+    throw refusal('provider_template_unavailable', {
+      message: `${provider.label} n’a pas de modèles. Utilisez un e-mail personnalisé.`,
     });
   }
-  if (!follows(positiveIntSchema, args.brevoTemplateId)) {
-    throw refusal('brevo_template_invalid', { message: 'ID de template Brevo invalide.' });
+  const providerTemplateId = args.providerTemplateId?.trim();
+  if (!providerTemplateId || !templates.isValidId(providerTemplateId)) {
+    throw refusal('provider_template_invalid', {
+      message: `ID de modèle ${provider.label} invalide.`,
+    });
   }
-  return { brevoTemplateId: args.brevoTemplateId };
+  return { providerTemplateId };
 }

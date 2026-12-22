@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { ConvexError } from 'convex/values';
 import { api, internal } from '../../convex/_generated/api';
 import { setExtensionsForTests } from '../../convex/extensions';
@@ -12,6 +12,7 @@ import {
   seedConfig,
   seedEmployee,
   type T,
+  seedBrevo,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 13, 10, 0, 0);
@@ -19,20 +20,12 @@ const HOUR = 3_600_000;
 const fn = internal.features.campaigns.internal;
 
 type World = { t: T; as: ReturnType<typeof asIdentity>; userId: Id<'users'> };
-
-let savedKey: string | undefined;
 beforeEach(() => {
   pinClock(NOW);
-  savedKey = process.env.BREVO_API_KEY;
-  process.env.BREVO_API_KEY = 'test-brevo-key';
 });
-afterEach(() => {
-  if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-  else process.env.BREVO_API_KEY = savedKey;
-});
-
 async function setup(): Promise<World> {
   const t = createTestConvex();
+  await seedBrevo(t);
   // The clock moves by days: the session must outlive it.
   const emp = await seedEmployee(t, {
     email: 'agent@example.com',
@@ -184,14 +177,14 @@ describe('a scheduled campaign', () => {
     const at = NOW + DAY_MS;
     const campaignId = await create(w, { scheduledAt: at });
     pinClock(at);
-    delete process.env.BREVO_API_KEY;
+    await seedConfig(w.t, { plugins: [] });
     await w.t.mutation(fn.startScheduledCampaign, { campaignId });
     const campaign = await get(w, campaignId);
     expect(campaign).toMatchObject({ status: 'draft', failureReason: 'email_provider_required' });
     expect(campaign.scheduledAt).toBeUndefined();
     expect(await jobs(w, 'prepareCampaignBatch')).toEqual([]);
     expect(await audits(w, campaignId)).toEqual(['start_refused']);
-    process.env.BREVO_API_KEY = 'test-brevo-key';
+    await seedBrevo(w.t);
     await w.as.mutation(api.features.campaigns.mutations.scheduleCampaign, {
       campaignId,
       scheduledAt: at + HOUR,

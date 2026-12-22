@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { wrapEmailHtml } from '../../convex/lib/email/brevo';
+import { wrapEmailHtml } from '../../convex/lib/email/render';
 
 describe('wrapEmailHtml', () => {
   it('wraps a WYSIWYG fragment in the email-safe document shell', () => {

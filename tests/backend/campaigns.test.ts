@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import type { FunctionArgs } from 'convex/server';
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
@@ -11,15 +11,12 @@ import {
   setConsentChannels,
   type SeededEmployee,
   type T,
+  seedBrevo,
 } from './helpers';
-
-beforeAll(() => {
-  // With an empty appConfig the provider is resolved from env: a Brevo key makes it "configured", so createCampaign accepts.
-  process.env.BREVO_API_KEY = 'test-brevo-key';
-});
 
 async function setup(): Promise<{ t: T; emp: SeededEmployee }> {
   const t = createTestConvex();
+  await seedBrevo(t);
   const emp = await seedEmployee(t, { email: 'agent@example.com' });
   return { t, emp };
 }
@@ -240,9 +237,9 @@ describe('createCampaign', () => {
         name: 'Template',
         channel: 'email',
         filter: {},
-        brevoTemplateId: -1,
+        providerTemplateId: '-1',
       }),
-    ).rejects.toThrow('ID de template Brevo invalide.');
+    ).rejects.toThrow('ID de modèle Brevo invalide.');
   });
 
   test('a custom email without a subject is rejected', async () => {

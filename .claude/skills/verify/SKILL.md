@@ -18,8 +18,8 @@ Better Auth OTP blocks headless browser login (no seed/devSession backdoor). Wor
 - **Inspect state**: `bunx convex data <table> --limit N` (leads, campaignSends, leadNotes…). Wide tables: grep the row by `_id`.
 
 ## Test data
-The dev deployment has real leads/campaigns. The account owner keeps a personal test lead there (identify it from `.env.local` / ask the user) — safe to mutate, but restore its prior state afterwards. Treat every other row as real personal data: never copy lead identities, emails or phone numbers into commits, issues or logs. `campaignSends` rows from real SMS campaigns carry genuine `brevoMessageId`s usable to simulate Brevo webhook events.
+The dev deployment has real leads/campaigns. The account owner keeps a personal test lead there (identify it from `.env.local` / ask the user) — safe to mutate, but restore its prior state afterwards. Treat every other row as real personal data: never copy lead identities, emails or phone numbers into commits, issues or logs. `campaignSends` rows from real SMS campaigns carry genuine `providerMessageId`s (`brevo:<id>`) usable to simulate Brevo webhook events.
 
 ## Gotchas
-- SMS/email sends in dev are gated by `DEV_WHITELIST_PHONES` / `DEV_WHITELIST_EMAILS`; non-whitelisted recipients are marked sent with `brevoMessageId: 'dev_whitelist_skip'`.
+- SMS/email sends in dev are gated by `DEV_WHITELIST_PHONES` / `DEV_WHITELIST_EMAILS`; non-whitelisted recipients are marked sent with `providerMessageId: 'dev_whitelist_skip'`.
 - Frontend runs in the `wap-crm-dev` container on the `proxy` docker network (no published ports).

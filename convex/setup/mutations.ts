@@ -151,13 +151,6 @@ export const completeSetup = mutation({
             )
           : undefined,
       },
-      // Brevo by default, its credentials backfilled from env; the resolvers fall back to env regardless.
-      email: {
-        provider: 'brevo' as const,
-        brevoApiKey: await encryptSecret(process.env.BREVO_API_KEY ?? ''),
-        brevoWebhookSecret: await encryptSecret(process.env.BREVO_WEBHOOK_SECRET ?? ''),
-        brevoSmsSender: process.env.BREVO_SMS_SENDER ?? '',
-      },
       updatedAt: now,
       updatedBy: userId,
     });

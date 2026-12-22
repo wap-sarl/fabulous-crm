@@ -257,43 +257,35 @@ describe('settings: e-mail and sign-in providers', () => {
     await expect(update({ email: { provider: 'smtp', smtpPort: 587 } })).rejects.toThrow(
       'smtp_config_incomplete',
     );
-    await update({
-      email: {
-        provider: 'smtp',
-        smtpHost: 'smtp.example.com',
-        smtpPort: 587,
-        smtpUser: 'user',
-        smtpPass: 'pass',
-        brevoSmsSender: 'ACME',
-      },
-    });
-    expect((await stored(t)).email).toEqual({
-      provider: 'smtp',
-      brevoApiKey: '',
-      brevoWebhookSecret: '',
-      brevoSmsSender: 'ACME',
+    const relay = {
       smtpHost: 'smtp.example.com',
       smtpPort: 587,
-      smtpSecure: false,
       smtpUser: 'user',
       smtpPass: 'pass',
-    });
-    // Back to Brevo with a key: the SMTP fields and the sender stay, an empty password keeps the stored one.
+    };
+    await update({ email: { provider: 'smtp', ...relay } });
+    expect((await stored(t)).email).toEqual({ provider: 'smtp', ...relay, smtpSecure: false });
+    // Another default: the relay stays, and an empty password keeps the stored one.
     await update({
-      email: { provider: 'brevo', brevoApiKey: 'key', smtpPass: '', smtpSecure: true },
+      email: { provider: 'brevo', smsProvider: 'brevo', smtpPass: '', smtpSecure: true },
     });
     expect((await stored(t)).email).toEqual({
       provider: 'brevo',
-      brevoApiKey: 'key',
-      brevoWebhookSecret: '',
-      brevoSmsSender: 'ACME',
-      smtpHost: 'smtp.example.com',
-      smtpPort: 587,
+      smsProvider: 'brevo',
+      ...relay,
       smtpSecure: true,
-      smtpUser: 'user',
-      smtpPass: 'pass',
     });
     expect((await lastAudit(t)).metadata).toMatchObject({ fields: [], emailProvider: 'brevo' });
+    // Empty: the choice goes back to the core.
+    await update({ email: { provider: '', smsProvider: '' } });
+    expect((await stored(t)).email).toEqual({ ...relay, smtpSecure: true });
+  });
+
+  test('a default provider is one that sends on that channel', async () => {
+    const { update } = await setup();
+    for (const email of [{ provider: 'slack' }, { smsProvider: 'smtp' }, { provider: 'nope' }]) {
+      await expect(update({ email })).rejects.toMatchObject({ data: { code: 'provider_unknown' } });
+    }
   });
 
   test('a provider keeps its stored secret when none is given, and the audit names the providers, never a secret', async () => {

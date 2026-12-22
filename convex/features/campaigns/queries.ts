@@ -13,7 +13,7 @@ import { countFailedSends } from '../../lib/campaigns/stats';
 import type { Doc, Id } from '../../_generated/dataModel';
 import { isNotDeleted } from '../../_lib/softDelete';
 import { readCampaignStats } from '../../lib/campaigns/stats';
-import { renderPlaceholders, wrapEmailHtml } from '../../lib/email/brevo';
+import { renderPlaceholders, wrapEmailHtml } from '../../lib/email/render';
 
 /** What the list shows of a campaign: its counts, never its content. */
 const campaignSummaryValidator = v.object({
@@ -134,7 +134,7 @@ export const searchCampaigns = employeeQuery({
   },
 });
 
-/** Renders with the helpers of the send path so the preview cannot drift from what was sent; a Brevo template keeps its HTML at Brevo, only its id is known. */
+/** Renders with the helpers of the send path so the preview cannot drift from what was sent; a provider's template keeps its HTML there, only its id is known. */
 function buildMessagePreview(campaign: Doc<'campaigns'>, params: Record<string, string>) {
   const channel = campaign.channel ?? 'email';
   if (channel === 'sms') {
@@ -143,8 +143,8 @@ function buildMessagePreview(campaign: Doc<'campaigns'>, params: Record<string, 
       sms: campaign.smsBody ? renderPlaceholders(campaign.smsBody, params, false) : undefined,
     };
   }
-  if (campaign.brevoTemplateId !== undefined) {
-    return { channel, templateId: campaign.brevoTemplateId };
+  if (campaign.providerTemplateId !== undefined) {
+    return { channel, templateId: campaign.providerTemplateId };
   }
   return {
     channel,
@@ -163,7 +163,7 @@ export const getCampaign = employeeQuery({
       campaign: docOf('campaigns'),
       messagePreview: v.union(
         v.object({ channel: v.literal('sms'), sms: v.optional(v.string()) }),
-        v.object({ channel: v.literal('email'), templateId: v.number() }),
+        v.object({ channel: v.literal('email'), templateId: v.string() }),
         v.object({
           channel: v.literal('email'),
           subject: v.optional(v.string()),
@@ -255,7 +255,7 @@ export const getCampaignSendPreview = employeeQuery({
     }),
     v.object({
       channel: v.literal('email'),
-      templateId: v.number(),
+      templateId: v.string(),
       leadName: v.union(v.string(), v.null()),
       contact: v.union(v.string(), v.null()),
       status: campaignSendStatusValidator,

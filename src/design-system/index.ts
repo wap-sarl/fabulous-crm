@@ -113,7 +113,6 @@ export {
   SheetTitle,
   SheetDescription,
 } from './components/navigation/sheet';
-export { Tabs, TabsList, TabsTrigger, TabsContent } from './components/navigation/tabs';
 export { SegmentedControl } from './components/navigation/segmented-control';
 export { NotificationBell } from './components/navigation/notification-bell';
 // UI Components - Layout

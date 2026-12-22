@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import { decryptSecret, encryptSecret, isEncryptedSecret } from '../../convex/lib/security/crypto';
-import { resolveBrevo, resolveEmailProvider } from '../../convex/lib/email/provider';
+import { openConnection, resolveEmailProvider } from '../../convex/lib/messaging/providers';
 import { asIdentity, createTestConvex, seedEmployee, type T, seedConfig } from './helpers';
 
 const KEY_A = 'a'.repeat(64);
 const KEY_B = 'b'.repeat(64);
-const ENV = ['SECRETS_KEY', 'SECRETS_KEY_NEXT', 'BREVO_API_KEY', 'BREVO_WEBHOOK_SECRET'] as const;
+const ENV = ['SECRETS_KEY', 'SECRETS_KEY_NEXT'] as const;
 let saved: Record<string, string | undefined> = {};
 beforeEach(() => {
   saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
@@ -30,7 +30,7 @@ async function seedAdmin(t: T, email?: Record<string, string>) {
         { id: 'google', clientId: 'gid', clientSecret: 'google-clear', enabled: true },
       ],
     },
-    ...(email ? { email: { provider: 'brevo' as const, ...email } } : {}),
+    ...(email ? { email } : {}),
   });
   return asIdentity(t, emp.identity);
 }
@@ -81,7 +81,12 @@ describe('secrets at rest', () => {
     const t = createTestConvex();
     const as = await seedAdmin(t);
     await as.mutation(api.features.config.mutations.updateConfig, {
-      email: { provider: 'brevo', brevoApiKey: 'xkeysib-stored', brevoWebhookSecret: 'wh-stored' },
+      email: {
+        provider: 'smtp',
+        smtpHost: 'smtp.example.com',
+        smtpPort: 587,
+        smtpPass: 'smtp-new',
+      },
       socialProviders: [
         { id: 'google', clientId: 'gid', clientSecret: 'google-new', enabled: true },
       ],
@@ -98,27 +103,21 @@ describe('secrets at rest', () => {
       ],
     });
     const cfg = await storedConfig(t);
-    expect(cfg?.email?.brevoApiKey).toMatch(CIPHERTEXT);
-    expect(cfg?.email?.brevoWebhookSecret).toMatch(CIPHERTEXT);
+    expect(cfg?.email?.smtpPass).toMatch(CIPHERTEXT);
     expect(cfg?.auth.socialProviders?.[0]?.clientSecret).toMatch(CIPHERTEXT);
     expect(cfg?.auth.ssoProviders?.[0]?.clientSecret).toMatch(CIPHERTEXT);
-    const brevo = await resolveBrevo(cfg);
-    expect(brevo.apiKey).toBe('xkeysib-stored');
-    expect(brevo.webhookSecret).toBe('wh-stored');
     const provider = await resolveEmailProvider(cfg);
-    expect(provider.kind === 'brevo' && provider.apiKey).toBe('xkeysib-stored');
+    expect(provider && 'smtp' in provider && provider.smtp.pass).toBe('smtp-new');
     // An omitted secret keeps the stored ciphertext; the admin view only shows presence.
     await as.mutation(api.features.config.mutations.updateConfig, {
-      email: { provider: 'brevo', brevoSmsSender: 'WAP' },
+      email: { smtpUser: 'mailer' },
     });
     const kept = await storedConfig(t);
-    expect(kept?.email?.brevoApiKey).toBe(cfg?.email?.brevoApiKey);
+    expect(kept?.email?.smtpPass).toBe(cfg!.email!.smtpPass!);
     const admin = await as.query(api.features.config.queries.getAdminConfig, {});
     const shown = JSON.stringify(admin);
-    expect(admin).toMatchObject({
-      email: { hasBrevoApiKey: true, hasBrevoWebhookSecret: true, smsAvailable: true },
-    });
-    for (const clear of ['xkeysib-stored', 'wh-stored', 'google-new', 'sso-new']) {
+    expect(admin).toMatchObject({ email: { hasSmtpPass: true } });
+    for (const clear of ['smtp-new', 'google-new', 'sso-new']) {
       expect(shown).not.toContain(clear);
     }
     expect(
@@ -129,30 +128,46 @@ describe('secrets at rest', () => {
   test('the migration encrypts clear values once, and the rotation re-encrypts with the next key', async () => {
     process.env.SECRETS_KEY = KEY_A;
     const t = createTestConvex();
-    await seedAdmin(t, { brevoApiKey: 'brevo-clear', smtpPass: 'smtp-clear' });
+    await seedAdmin(t, { smtpPass: 'smtp-clear' });
+    const connection = { webhookToken: 'token-clear', connectedAt: 0 };
+    await seedConfig(t, {
+      messaging: {
+        brevo: { ...connection, credentials: { apiKey: 'brevo-clear', smsSender: 'WAP' } },
+      },
+      telephony: { aircall: { ...connection, credentials: { apiId: 'i', apiToken: 'air-clear' } } },
+    });
     await t.mutation(internal.migrations.encryptAppConfigSecrets, {});
     const encrypted = await storedConfig(t);
-    expect(encrypted?.email?.brevoApiKey).toMatch(CIPHERTEXT);
+    const brevo = encrypted?.messaging?.brevo;
     expect(encrypted?.email?.smtpPass).toMatch(CIPHERTEXT);
+    expect(brevo?.credentials.apiKey).toMatch(CIPHERTEXT);
+    expect(brevo?.webhookToken).toMatch(CIPHERTEXT);
+    // What is no secret stays readable: the settings page shows it.
+    expect(brevo?.credentials.smsSender).toBe('WAP');
+    expect(encrypted?.telephony?.aircall?.credentials.apiToken).toMatch(CIPHERTEXT);
     // A field that was absent stays absent: nothing invents an empty secret.
-    expect(encrypted?.email?.brevoWebhookSecret).toBeUndefined();
     expect(encrypted?.auth.ssoProviders).toBeUndefined();
     expect(encrypted?.auth.socialProviders?.[0]?.clientSecret).toMatch(CIPHERTEXT);
     expect(await decryptSecret(encrypted?.auth.socialProviders?.[0]?.clientSecret ?? '')).toBe(
       'google-clear',
     );
-    expect((await resolveBrevo(encrypted)).apiKey).toBe('brevo-clear');
     // Idempotent: a second run leaves the ciphertext alone.
     await t.mutation(internal.migrations.encryptAppConfigSecrets, {});
-    expect((await storedConfig(t))?.email?.brevoApiKey).toBe(encrypted?.email?.brevoApiKey);
+    expect((await storedConfig(t))?.messaging).toEqual(encrypted!.messaging!);
 
     process.env.SECRETS_KEY_NEXT = KEY_B;
     await t.mutation(internal.migrations.rotateAppConfigSecrets, {});
     const rotated = await storedConfig(t);
-    expect(rotated?.email?.brevoApiKey).not.toBe(encrypted?.email?.brevoApiKey);
+    expect(rotated?.messaging?.brevo?.credentials.apiKey).not.toBe(brevo!.credentials.apiKey!);
     delete process.env.SECRETS_KEY_NEXT;
     process.env.SECRETS_KEY = KEY_B;
-    expect((await resolveBrevo(rotated)).apiKey).toBe('brevo-clear');
+    expect(await openConnection('brevo', rotated!.messaging!.brevo!)).toMatchObject({
+      credentials: { apiKey: 'brevo-clear', smsSender: 'WAP' },
+      webhookToken: 'token-clear',
+    });
+    expect(await decryptSecret(rotated!.telephony!.aircall!.credentials.apiToken!)).toBe(
+      'air-clear',
+    );
     expect(await decryptSecret(rotated?.auth.socialProviders?.[0]?.clientSecret ?? '')).toBe(
       'google-clear',
     );

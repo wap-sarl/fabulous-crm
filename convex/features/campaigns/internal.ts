@@ -8,10 +8,10 @@ import { internalMutation } from '../../_lib/functions';
 import { refusal } from '../../_lib/refusal';
 import {
   campaignAbTestValidator,
-  campaignEventTypeValidator,
   campaignSendStatusValidator,
   campaignVariantValidator,
 } from '../../_lib/validators/crm';
+import { messagingEventValidator } from '../../_lib/validators/messaging';
 import { recordEmailEvent, recordSmsEvent } from '../../lib/campaigns/events';
 import { clickTrackedLink } from '../../lib/campaigns/links';
 import { prepareBatch } from '../../lib/campaigns/prepare';
@@ -36,7 +36,8 @@ export const getPendingSends = internalQuery({
   returns: v.union(
     v.object({
       channel: v.optional(campaignChannelValidator),
-      brevoTemplateId: v.optional(v.number()),
+      provider: v.optional(v.string()),
+      providerTemplateId: v.optional(v.string()),
       subject: v.optional(v.string()),
       htmlBody: v.optional(v.string()),
       smsBody: v.optional(v.string()),
@@ -83,7 +84,8 @@ export const getPendingSends = internalQuery({
 
     return {
       channel: campaign.channel,
-      brevoTemplateId: campaign.brevoTemplateId,
+      provider: campaign.provider,
+      providerTemplateId: campaign.providerTemplateId,
       subject: campaign.subject,
       htmlBody: campaign.htmlBody,
       smsBody: campaign.smsBody,
@@ -197,7 +199,7 @@ export const recordSendResults = internalMutation({
       v.object({
         sendId: v.id('campaignSends'),
         status: campaignSendStatusValidator,
-        brevoMessageId: v.optional(v.string()),
+        providerMessageId: v.optional(v.string()),
         error: v.optional(v.string()),
       }),
     ),
@@ -210,7 +212,7 @@ export const recordSendResults = internalMutation({
     for (const result of args.results) {
       await ctx.db.patch(result.sendId, {
         status: result.status,
-        brevoMessageId: result.brevoMessageId,
+        providerMessageId: result.providerMessageId,
         error: result.error,
         sentAt: Date.now(),
       });
@@ -233,48 +235,15 @@ export const recordSendResults = internalMutation({
   },
 });
 
-/** What one Brevo e-mail event carries, by the webhook or the backfill. */
-const brevoEmailEventArgs = {
-  brevoMessageId: v.string(),
-  type: campaignEventTypeValidator,
-  eventAt: v.number(),
-  url: v.optional(v.string()),
-  reason: v.optional(v.string()),
-};
-
-/** A Brevo email webhook event, tied to its send by `brevoMessageId`. */
-export const recordBrevoEmailEvent = internalMutation({
-  args: brevoEmailEventArgs,
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await recordEmailEvent(ctx, args);
-    return null;
-  },
-});
-
-/** One chunk of the backfill, written in one transaction; each event goes through the webhook's own path, replays included. */
-export const recordBrevoEmailEvents = internalMutation({
-  args: { events: v.array(v.object(brevoEmailEventArgs)) },
+/** The events of a messaging plugin, from its webhook or a backfill, in one transaction; their `messageId` as the sends keep it (lib/messaging/providers.ts). */
+export const recordProviderEvents = internalMutation({
+  args: { events: v.array(messagingEventValidator) },
   returns: v.null(),
   handler: async (ctx, { events }) => {
-    for (const event of events) await recordEmailEvent(ctx, event);
-    return null;
-  },
-});
-
-/** A Brevo SMS webhook event; a STOP revokes the lead's SMS consent. */
-export const handleSmsEvent = internalMutation({
-  args: {
-    brevoMessageId: v.optional(v.string()),
-    // Present on inbound events, and matched against campaignSends.smsRecipient once stripped to digits.
-    recipient: v.optional(v.string()),
-    reply: v.optional(v.string()),
-    msgStatus: v.string(),
-    eventAt: v.number(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await recordSmsEvent(ctx, args);
+    for (const event of events) {
+      if (event.channel === 'email') await recordEmailEvent(ctx, event);
+      else await recordSmsEvent(ctx, event);
+    }
     return null;
   },
 });

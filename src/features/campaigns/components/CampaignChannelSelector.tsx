@@ -27,7 +27,7 @@ const OPTIONS: ChannelOption[] = [
 interface Props {
   value: CampaignChannel;
   onChange: (channel: CampaignChannel) => void;
-  /** SMS requires a configured Brevo account; the SMS card is disabled otherwise. */
+  /** SMS needs a connected provider; the SMS card is disabled otherwise. */
   smsAvailable?: boolean;
 }
 
@@ -70,7 +70,7 @@ export function CampaignChannelSelector({ value, onChange, smsAvailable = true }
             <span className="flex flex-col">
               <span className="text-sm font-semibold text-ink">{option.label}</span>
               <span className="text-xs text-faint">
-                {disabled ? 'Nécessite un compte Brevo configuré.' : option.description}
+                {disabled ? 'Nécessite un fournisseur de SMS connecté.' : option.description}
               </span>
             </span>
           </button>

@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { createServer, type Server } from 'node:net';
-import { api, internal } from '../../convex/_generated/api';
-import type { Doc } from '../../convex/_generated/dataModel';
-import { asIdentity, createTestConvex, seedConfig, seedEmployee, type T } from './helpers';
+import { api } from '../../convex/_generated/api';
+import { asIdentity, createTestConvex, seedConfig, seedEmployee, brevoConfig } from './helpers';
 
 const ENV = [
-  'BREVO_API_KEY',
-  'BREVO_WEBHOOK_SECRET',
-  'BREVO_SMS_WEBHOOK_SECRET',
   'CONVEX_SITE_URL',
   'SECRETS_KEY',
   'SECRETS_KEY_NEXT',
@@ -57,226 +53,6 @@ afterEach(() => {
     if (saved[k] === undefined) delete process.env[k];
     else process.env[k] = saved[k];
   }
-});
-
-const brevoFromEnv = () => {
-  process.env.BREVO_API_KEY = 'env-key';
-  process.env.BREVO_WEBHOOK_SECRET = 'env-secret';
-};
-
-const storedBrevo = (provider: 'brevo' | 'smtp'): Doc<'appConfig'>['email'] => ({
-  provider,
-  brevoApiKey: 'stored-key',
-  brevoWebhookSecret: 'stored-secret',
-  ...(provider === 'smtp' ? { smtpHost: 'smtp.example.com' } : {}),
-});
-
-describe('the e-mail webhook registered at Brevo', () => {
-  const register = (t: T) =>
-    t.action(internal.features.campaigns.actions.registerBrevoEmailWebhook, {});
-  const endpoint = `${SITE}/webhooks/brevo/email`;
-
-  test('under SMTP nothing is registered, and Brevo is not called', async () => {
-    const t = createTestConvex();
-    await seedConfig(t, { email: storedBrevo('smtp') });
-
-    expect(await register(t)).toEqual({ action: 'skipped', reason: 'provider_not_brevo' });
-    expect(requests).toEqual([]);
-  });
-
-  test('with no webhook at Brevo, one is created with the secret in a header', async () => {
-    const t = createTestConvex();
-    brevoFromEnv();
-    // Brevo answers an error, not an empty list, when the account has no webhook.
-    answers.push(
-      { status: 404, body: { code: 'document_not_found', message: 'No webhooks found' } },
-      { status: 201, body: { id: 7 } },
-    );
-
-    expect(await register(t)).toEqual({ action: 'created', id: 7, url: endpoint });
-    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-      'GET /webhooks?type=transactional',
-      'POST /webhooks',
-    ]);
-    expect(requests.map((r) => r.apiKey)).toEqual(['env-key', 'env-key']);
-    expect(requests[1].body).toMatchObject({
-      type: 'transactional',
-      url: endpoint,
-      headers: [{ key: 'x-webhook-secret', value: 'env-secret' }],
-    });
-    const { events } = requests[1].body as { events: string[] };
-    expect(events).toContain('opened');
-    expect(events).toContain('hardBounce');
-    // `opened` already reports the first open.
-    expect(events).not.toContain('uniqueOpened');
-  });
-
-  test('the webhooks of others are left alone: ours is created beside them', async () => {
-    const t = createTestConvex();
-    brevoFromEnv();
-    answers.push(
-      { status: 200, body: { webhooks: [{ id: 3, url: 'https://other.example.com/hook' }] } },
-      { status: 201, body: { id: 8 } },
-    );
-
-    expect(await register(t)).toEqual({ action: 'created', id: 8, url: endpoint });
-    expect(requests[1]).toMatchObject({ method: 'POST', path: '/webhooks' });
-  });
-
-  test('run again, the webhook already there is updated, with the key and the secret of the settings', async () => {
-    const t = createTestConvex();
-    await seedConfig(t, { email: storedBrevo('brevo') });
-    answers.push(
-      {
-        status: 200,
-        body: {
-          webhooks: [
-            { id: 3, url: 'https://other.example.com/hook' },
-            { id: 12, url: endpoint },
-          ],
-        },
-      },
-      // An update answers with no content.
-      { status: 204 },
-    );
-
-    expect(await register(t)).toEqual({ action: 'updated', id: 12, url: endpoint });
-    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-      'GET /webhooks?type=transactional',
-      'PUT /webhooks/12',
-    ]);
-    expect(requests[1].apiKey).toBe('stored-key');
-    expect(requests[1].body).toMatchObject({
-      url: endpoint,
-      headers: [{ key: 'x-webhook-secret', value: 'stored-secret' }],
-    });
-  });
-
-  test('a missing key, secret or site address stops before Brevo is called', async () => {
-    const t = createTestConvex();
-    await expect(register(t)).rejects.toThrow('Configuration manquante : BREVO_API_KEY');
-    process.env.BREVO_API_KEY = 'env-key';
-    await expect(register(t)).rejects.toThrow('Configuration manquante : BREVO_WEBHOOK_SECRET');
-    process.env.BREVO_WEBHOOK_SECRET = 'env-secret';
-    delete process.env.CONVEX_SITE_URL;
-    await expect(register(t)).rejects.toThrow('Configuration manquante : CONVEX_SITE_URL');
-    expect(requests).toEqual([]);
-  });
-
-  test('a refusal of Brevo, on the list or on the write, is an error that says what Brevo answered', async () => {
-    const t = createTestConvex();
-    brevoFromEnv();
-    answers.push({ status: 401, body: { code: 'unauthorized', message: 'Key not found' } });
-    await expect(register(t)).rejects.toThrow(
-      'Brevo GET /webhooks a échoué : {"code":"unauthorized","message":"Key not found"}',
-    );
-    expect(requests).toHaveLength(1);
-
-    answers.push(
-      { status: 404, body: { code: 'document_not_found' } },
-      { status: 400, body: { code: 'invalid_parameter', message: 'Invalid url' } },
-    );
-    await expect(register(t)).rejects.toThrow(
-      'Brevo POST /webhooks a échoué : {"code":"invalid_parameter","message":"Invalid url"}',
-    );
-
-    answers.push(
-      { status: 200, body: { webhooks: [{ id: 12, url: endpoint }] } },
-      { status: 400, body: { code: 'invalid_parameter' } },
-    );
-    await expect(register(t)).rejects.toThrow(
-      'Brevo PUT /webhooks a échoué : {"code":"invalid_parameter"}',
-    );
-  });
-});
-
-describe('the text message webhook registered at Brevo', () => {
-  const register = (t: T) =>
-    t.action(internal.features.campaigns.actions.registerBrevoSmsWebhook, {});
-  const endpoint = `${SITE}/webhooks/brevo/sms`;
-
-  test('with no webhook at Brevo, one of each type is created for what a recipient sends back, even under SMTP', async () => {
-    const t = createTestConvex();
-    await seedConfig(t, { email: storedBrevo('smtp') });
-    answers.push(
-      { status: 404, body: { code: 'document_not_found' } },
-      { status: 201, body: { id: 21 } },
-      { status: 404, body: { code: 'document_not_found' } },
-      { status: 201, body: { id: 31 } },
-    );
-
-    expect(await register(t)).toEqual({
-      transactional: { action: 'created', id: 21, url: endpoint },
-      marketing: { action: 'created', id: 31, url: endpoint },
-    });
-    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-      'GET /webhooks?type=transactional&channel=sms',
-      'POST /webhooks',
-      'GET /webhooks?type=marketing&channel=sms',
-      'POST /webhooks',
-    ]);
-    expect(requests[1].apiKey).toBe('stored-key');
-    expect(requests[1].body).toMatchObject({
-      type: 'transactional',
-      channel: 'sms',
-      url: endpoint,
-      headers: [{ key: 'x-webhook-secret', value: 'stored-secret' }],
-      events: ['reply', 'unsubscribe', 'blacklisted'],
-    });
-    // A SMS carrying the STOP code is filed as marketing by Brevo, which reports its STOP there only.
-    expect(requests[3].body).toMatchObject({
-      type: 'marketing',
-      channel: 'sms',
-      events: ['reply', 'unsubscribe'],
-    });
-  });
-
-  test('run again, the webhook already there is updated', async () => {
-    const t = createTestConvex();
-    brevoFromEnv();
-    answers.push(
-      {
-        status: 200,
-        body: {
-          webhooks: [
-            { id: 12, url: `${SITE}/webhooks/brevo/email` },
-            { id: 22, url: endpoint },
-          ],
-        },
-      },
-      { status: 204 },
-      { status: 200, body: { webhooks: [{ id: 32, url: endpoint }] } },
-      { status: 204 },
-    );
-
-    expect(await register(t)).toEqual({
-      transactional: { action: 'updated', id: 22, url: endpoint },
-      marketing: { action: 'updated', id: 32, url: endpoint },
-    });
-    expect(requests[1]).toMatchObject({ method: 'PUT', path: '/webhooks/22', apiKey: 'env-key' });
-    expect(requests[3]).toMatchObject({ method: 'PUT', path: '/webhooks/32' });
-  });
-
-  test('a missing key or secret, and a refusal of Brevo, are errors', async () => {
-    const t = createTestConvex();
-    await expect(register(t)).rejects.toThrow('Configuration manquante : BREVO_API_KEY');
-    process.env.BREVO_API_KEY = 'env-key';
-    await expect(register(t)).rejects.toThrow('Configuration manquante : BREVO_WEBHOOK_SECRET');
-    expect(requests).toEqual([]);
-
-    process.env.BREVO_WEBHOOK_SECRET = 'env-secret';
-    answers.push({ status: 401, body: { code: 'unauthorized' } });
-    await expect(register(t)).rejects.toThrow(
-      'Brevo GET /webhooks a échoué : {"code":"unauthorized"}',
-    );
-    answers.push(
-      { status: 404, body: { code: 'document_not_found' } },
-      { status: 400, body: { code: 'invalid_parameter' } },
-    );
-    await expect(register(t)).rejects.toThrow(
-      'Brevo POST /webhooks a échoué : {"code":"invalid_parameter"}',
-    );
-  });
 });
 
 /** A mail server on this machine that accepts everything and keeps what it was told. */
@@ -334,7 +110,7 @@ describe('the test e-mail of the settings', () => {
     const { as } = await setup({
       senderName: 'Fabulous',
       senderEmail: 'hello@example.com',
-      email: { provider: 'brevo', brevoApiKey: 'stored-key' },
+      ...brevoConfig('stored-key'),
     });
     answers.push({ status: 201, body: { messageId: '<202610010900.1@smtp-relay.example.com>' } });
 
@@ -361,7 +137,7 @@ describe('the test e-mail of the settings', () => {
   });
 
   test('a refusal of Brevo comes back as it was answered, for the admin to read', async () => {
-    const { as } = await setup({ email: { provider: 'brevo', brevoApiKey: 'stored-key' } });
+    const { as } = await setup({ ...brevoConfig('stored-key') });
     answers.push({ status: 401, body: { code: 'unauthorized', message: 'Key not found' } });
     const logged = spyOn(console, 'error').mockImplementation(() => {});
 
@@ -378,21 +154,23 @@ describe('the test e-mail of the settings', () => {
     });
   });
 
-  test('with no settings saved, the key of the environment and the default sender are used, and an answer with no id is still a success', async () => {
-    const { as } = await setup();
-    process.env.BREVO_API_KEY = 'env-key';
+  test('an answer with no id is still a success', async () => {
+    const { as } = await setup({ ...brevoConfig('stored-key') });
     answers.push({ status: 202 });
+    const result = await send(as);
+    expect(result).toMatchObject({ ok: true, status: 202 });
+    expect(result.messageId).toBeUndefined();
+  });
 
+  test('without a provider, the answer says what to do', async () => {
+    const { as } = await setup({});
     expect(await send(as)).toEqual({
       to: 'ada@example.com',
-      provider: 'brevo',
-      from: { name: 'CRM', email: 'noreply@example.com' },
-      ok: true,
-      status: 202,
-      error: undefined,
-      messageId: undefined,
+      ok: false,
+      status: 0,
+      error: expect.stringContaining("Aucun fournisseur d'e-mail n'est prêt."),
     });
-    expect(requests[0].apiKey).toBe('env-key');
+    expect(requests).toEqual([]);
   });
 
   test('through SMTP, the message reaches the server of the settings and the answer carries its id', async () => {
@@ -447,88 +225,11 @@ describe('the test e-mail of the settings', () => {
   });
 
   test('someone who is not signed in sends nothing', async () => {
-    const { t } = await setup({ email: { provider: 'brevo', brevoApiKey: 'stored-key' } });
+    const { t } = await setup({ ...brevoConfig('stored-key') });
 
     await expect(
       t.action(api.features.email.actions.sendTestEmail, { to: 'ada@example.com' }),
     ).rejects.toThrow('Unauthorized: employees only');
     expect(requests).toEqual([]);
-  });
-});
-
-describe('the backfill of e-mail events', () => {
-  const backfill = (t: T, days: number, offset?: number) =>
-    t.action(internal.features.campaigns.actions.backfillBrevoEmailEvents, { days, offset });
-
-  test('reads the statistics names, writes the known events once, and refuses a span out of bounds', async () => {
-    const t = createTestConvex();
-    brevoFromEnv();
-    const emp = await seedEmployee(t, { email: 'agent@example.com' });
-    const { sendId } = await t.run(async (ctx) => {
-      const leadId = await ctx.db.insert('leads', {
-        firstName: 'Mail',
-        lastName: 'Lead',
-        email: 'mail@example.com',
-        phone: '',
-        marketingConsent: ['email'],
-        consentToken: 'tok-backfill',
-        isRedFlagged: false,
-        ownerIds: [emp.userId],
-        updatedAt: Date.now(),
-      });
-      const campaignId = await ctx.db.insert('campaigns', {
-        name: 'Backfill',
-        status: 'sent',
-        channel: 'email',
-        totalCount: 1,
-        sentCount: 1,
-        failedCount: 0,
-        updatedAt: Date.now(),
-      });
-      const sendId = await ctx.db.insert('campaignSends', {
-        campaignId,
-        leadId,
-        email: 'mail@example.com',
-        params: {},
-        status: 'sent',
-        brevoMessageId: 'msg-backfill',
-      });
-      return { sendId };
-    });
-    await expect(backfill(t, 0)).rejects.toThrow('days');
-    await expect(backfill(t, 91)).rejects.toThrow('days');
-    answers.push({
-      status: 200,
-      body: {
-        events: [
-          {
-            event: 'clicks',
-            messageId: 'msg-backfill',
-            date: '2026-10-15T10:00:00Z',
-            link: 'https://x',
-          },
-          { event: 'hardBounces', messageId: 'msg-backfill', date: '2026-10-15T11:00:00Z' },
-          { event: 'requests', messageId: 'msg-backfill', date: '2026-10-15T09:00:00Z' },
-        ],
-      },
-    });
-    expect(await backfill(t, 2)).toEqual({ recorded: 2, skipped: 1, more: false });
-    expect(requests.map((r) => r.path)).toEqual([
-      '/smtp/statistics/events?days=2&limit=1000&offset=0&sort=asc',
-    ]);
-    const events = await t.run((ctx) => ctx.db.query('campaignEvents').collect());
-    expect(events.map((e) => e.type).sort()).toEqual(['clicked', 'hard_bounce']);
-    expect((await t.run((ctx) => ctx.db.get(sendId)))?.clickedAt).toBe(
-      Date.parse('2026-10-15T10:00:00Z'),
-    );
-    // Run again: the same events are replays, nothing is written twice.
-    answers.push({
-      status: 200,
-      body: {
-        events: [{ event: 'clicks', messageId: 'msg-backfill', date: '2026-10-15T10:00:00Z' }],
-      },
-    });
-    expect(await backfill(t, 2)).toEqual({ recorded: 1, skipped: 0, more: false });
-    expect(await t.run((ctx) => ctx.db.query('campaignEvents').collect())).toHaveLength(2);
   });
 });

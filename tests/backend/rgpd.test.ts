@@ -15,13 +15,12 @@ import {
   type T,
   pinClock,
   runAll,
+  seedBrevo,
+  WEBHOOK_TOKEN,
 } from './helpers';
 
 const NOW = Date.parse('2026-09-22T10:00:00Z');
-const SECRET = 'rgpd-webhook-secret';
 beforeEach(() => {
-  process.env.BREVO_API_KEY = 'test-brevo-key';
-  process.env.BREVO_WEBHOOK_SECRET = SECRET;
   pinClock(NOW);
 });
 
@@ -33,6 +32,7 @@ const BOB = { firstName: 'Bob', lastName: 'Marley', email: 'bob.rgpd@example.com
 
 async function setup() {
   const t = createTestConvex();
+  await seedBrevo(t);
   const admin = await seedEmployee(t, { email: 'admin@example.com', role: 'admin' });
   const member = await seedEmployee(t, { email: 'member@example.com', role: 'member' });
   const as = asIdentity(t, admin.identity);
@@ -571,7 +571,7 @@ describe('RGPD rights', () => {
           email: who === 'ada' ? ADA.email : BOB.email,
           params: {},
           status: 'sent',
-          brevoMessageId: `msg-${who}`,
+          providerMessageId: `brevo:msg-${who}`,
         });
         await ctx.db.insert('campaignLinkTokens', {
           token: `tok-${who}`,
@@ -589,8 +589,9 @@ describe('RGPD rights', () => {
     });
 
     const post = (who: 'ada' | 'bob', event: string, ts: number) =>
-      t.fetch(`/webhooks/brevo/email?secret=${SECRET}`, {
+      t.fetch('/webhooks/messaging/brevo/email', {
         method: 'POST',
+        headers: { 'x-webhook-secret': WEBHOOK_TOKEN },
         body: JSON.stringify({ event, 'message-id': `msg-${who}`, ts_epoch: ts }),
       });
     expect((await post('ada', 'opened', NOW + 1)).status).toBe(200);

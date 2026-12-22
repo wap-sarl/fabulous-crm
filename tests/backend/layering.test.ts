@@ -54,10 +54,17 @@ function queriesRunOutsideActions(source: string): string[] {
       reference ??
       (/\brunQuery\(\s*$/.test(line) ? lines[at + 1]?.trim().replace(/,$/, '') : undefined);
     if (!named) return [];
-    const declaration = lines
-      .slice(0, at + 1)
-      .reverse()
-      .find((above) => /^(export )?(const|function|async function) /.test(above));
+    let start = at;
+    while (start > 0 && !/^(export )?(const|function|async function) /.test(lines[start]!)) start--;
+    const declaration = lines[start];
+    // A helper typed `ActionCtx` cannot be called from anything else.
+    if (
+      /^(export )?(async )?function \w+\(\s*ctx: ActionCtx\b/.test(
+        lines.slice(start, at + 1).join('\n'),
+      )
+    ) {
+      return [];
+    }
     const builder = /^(?:export )?const \w+ = (\w+)\(/.exec(declaration ?? '')?.[1];
     return builder && /action$/i.test(builder) ? [] : [named];
   });
@@ -95,6 +102,11 @@ describe('the row-level rules', () => {
       '});',
       'async function helper(ctx: Ctx) {',
       '  return await ctx.runQuery(internal.a.fromAHelper, {});',
+      '}',
+      'async function ofAnAction(',
+      '  ctx: ActionCtx,',
+      ') {',
+      '  return await ctx.runQuery(internal.a.fromAnActionHelper, {});',
       '}',
       'export const hooks = {',
       '  check: (ctx: Ctx) => ctx.runQuery(fromAHookRef, {}),',

@@ -5,7 +5,7 @@ import { SIGN_IN_HOOK_FAILURE_ENTITY_ID } from '../../convex/auth';
 import { setExtensionsForTests } from '../../convex/extensions';
 import { describeSignInError, emailCodeForm } from '../../src/lib/errors';
 import { setFrontendExtensionsForTests } from '../../src/lib/frontendExtensions';
-import { createTestConvex, runDue, seedEmployee, type T, seedConfig } from './helpers';
+import { createTestConvex, runDue, seedEmployee, type T, seedConfig, brevoConfig } from './helpers';
 
 const ENV = ['SITE_URL', 'CONVEX_SITE_URL', 'BETTER_AUTH_SECRET', 'DEV_WHITELIST_EMAILS'] as const;
 let saved: Record<string, string | undefined> = {};
@@ -50,7 +50,7 @@ async function setup() {
   await seedConfig(t, {
     organizationName: 'Test',
     appUrl: 'https://crm.example.com',
-    email: { provider: 'brevo', brevoApiKey: 'xkeysib-test' },
+    ...brevoConfig('xkeysib-test'),
   });
   return t;
 }
