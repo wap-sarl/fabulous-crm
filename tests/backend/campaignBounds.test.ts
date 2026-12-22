@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import { countDb } from '../support/dbCounter';
 import {
@@ -8,25 +8,18 @@ import {
   seedConfig,
   seedEmployee,
   seedLead,
+  seedBrevo,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 1, 9, 0, 0);
 const RECIPIENTS = 50_000;
-
-let savedKey: string | undefined;
 beforeEach(() => {
   pinClock(NOW);
-  savedKey = process.env.BREVO_API_KEY;
-  process.env.BREVO_API_KEY = 'test-brevo-key';
 });
-afterEach(() => {
-  if (savedKey === undefined) delete process.env.BREVO_API_KEY;
-  else process.env.BREVO_API_KEY = savedKey;
-});
-
 describe('a campaign of fifty thousand recipients', () => {
   test('opens, lists, resends and fails its pending sends with reads bounded by the page, never by the campaign', async () => {
     const t = createTestConvex();
+    await seedBrevo(t);
     const emp = await seedEmployee(t, { email: 'agent@example.com', role: 'admin' });
     await seedConfig(t);
     const as = asIdentity(t, emp.identity);

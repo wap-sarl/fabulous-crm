@@ -5,7 +5,7 @@ import type { MutationCtx } from '../../_generated/server';
 import { internal } from '../../_generated/api';
 import { settingsMutation } from '../../_lib/auth';
 import { isEmailWhitelisted } from '../../lib/shared/devWhitelist';
-import { isEmailProviderConfigured, resolveEmailProvider } from '../../lib/email/provider';
+import { pickProvider } from '../../lib/messaging/providers';
 import { logAudit } from '../../lib/audit/log';
 import { INVITE_EMAIL, generateEmailHtml, subjectOf } from '../../auth/emailTemplates';
 import { emailBrandOf } from '../../lib/email/brand';
@@ -87,7 +87,7 @@ export const resendInvitation = settingsMutation({
     if (invite.status !== 'pending') throw refusal('invitation_not_pending');
 
     const cfg = await ctx.db.query('appConfig').first();
-    if (!isEmailProviderConfigured(await resolveEmailProvider(cfg))) {
+    if (!pickProvider(cfg, 'email')) {
       throw refusal('email_not_configured');
     }
 

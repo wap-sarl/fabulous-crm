@@ -1,4 +1,4 @@
-/** RGPD / LCEN: a marketing message must carry an unsubscribe path, pre-filled in the editable body rather than injected at send time; the reconcilers are idempotent. Every SMS carries it whatever its type: Brevo files a SMS holding its STOP code as marketing, and a consent link would cost half of a 160-character SMS that an alphanumeric sender cannot even receive replies to. */
+/** RGPD / LCEN: a marketing message must carry an unsubscribe path, pre-filled in the editable body rather than injected at send time; the reconcilers are idempotent. Every SMS carries it whatever its type: a provider may file a SMS holding its STOP code as marketing, and a consent link would cost half of a 160-character SMS that an alphanumeric sender cannot even receive replies to. */
 import { SMS_STOP_LINE, SMS_STOP_RE, type MessageType } from '@crm/lib/backend';
 
 /** The consent-link placeholder, used both as the link target and the presence sentinel. */

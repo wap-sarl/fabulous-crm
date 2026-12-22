@@ -1,4 +1,6 @@
 import { boundedInt, follows, hexColorSchema } from '../../_lib/validators/fields';
+import { SMTP_PROVIDER } from '../messaging/providers';
+import { messagingPlugins } from '../plugins/registry';
 import { logoImageSchema, logoImageValidator } from '../../_lib/validators/appConfig';
 import { refusal } from '../../_lib/refusal';
 import { type ObjectType, v } from 'convex/values';
@@ -56,12 +58,10 @@ const socialProviderInput = v.object({
   enabled: v.boolean(),
 });
 
-/** The three secrets (`brevoApiKey`, `brevoWebhookSecret`, `smtpPass`) keep their stored value when omitted or empty, so the form never round-trips them. */
+/** `smtpPass` keeps its stored value when omitted or empty, so the form never round-trips it; an empty provider leaves the choice to the core. */
 const emailConfigInput = v.object({
-  provider: v.union(v.literal('brevo'), v.literal('smtp')),
-  brevoApiKey: v.optional(v.string()),
-  brevoWebhookSecret: v.optional(v.string()),
-  brevoSmsSender: v.optional(v.string()),
+  provider: v.optional(v.string()),
+  smsProvider: v.optional(v.string()),
   smtpHost: v.optional(v.string()),
   smtpPort: v.optional(v.number()),
   smtpSecure: v.optional(v.boolean()),
@@ -303,6 +303,9 @@ export async function mergeConnectors(
   return merged;
 }
 
+const brings = (key: string, channel: 'email' | 'sms') =>
+  messagingPlugins(channel).some((plugin) => plugin.key === key);
+
 export async function mergeEmail(
   cfg: Config,
   email: SettingsArgs['email'],
@@ -310,11 +313,19 @@ export async function mergeEmail(
   if (!email) return undefined;
   const e = email;
   const prev = cfg.email;
+  const provider = e.provider ?? prev?.provider;
+  const smsProvider = e.smsProvider ?? prev?.smsProvider;
+  if (e.provider && e.provider !== SMTP_PROVIDER && !brings(e.provider, 'email')) {
+    throw refusal('provider_unknown', { reason: e.provider });
+  }
+  if (e.smsProvider && !brings(e.smsProvider, 'sms')) {
+    throw refusal('provider_unknown', { reason: e.smsProvider });
+  }
   const mergedEmail = {
-    provider: e.provider,
-    brevoApiKey: await keepSecret(e.brevoApiKey, prev?.brevoApiKey),
-    brevoWebhookSecret: await keepSecret(e.brevoWebhookSecret, prev?.brevoWebhookSecret),
-    brevoSmsSender: e.brevoSmsSender ?? prev?.brevoSmsSender ?? '',
+    // What the migration has not moved yet stays where it is.
+    ...prev,
+    provider: provider || undefined,
+    smsProvider: smsProvider || undefined,
     smtpHost: e.smtpHost ?? prev?.smtpHost ?? '',
     smtpPort: e.smtpPort ?? prev?.smtpPort,
     smtpSecure: e.smtpSecure ?? prev?.smtpSecure ?? false,
@@ -322,7 +333,7 @@ export async function mergeEmail(
     smtpPass: await keepSecret(e.smtpPass, prev?.smtpPass),
   };
   // A half-configured SMTP relay is refused: host and port are the minimum to connect, the From identity comes from senderEmail.
-  if (mergedEmail.provider === 'smtp' && (!mergedEmail.smtpHost || !mergedEmail.smtpPort)) {
+  if (mergedEmail.provider === SMTP_PROVIDER && (!mergedEmail.smtpHost || !mergedEmail.smtpPort)) {
     throw refusal('smtp_config_incomplete');
   }
   return mergedEmail;

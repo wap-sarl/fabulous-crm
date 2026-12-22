@@ -8,9 +8,12 @@ import {
   asIdentity,
   createTestConvex,
   pinClock,
+  seedBrevo,
   seedConfig,
   seedEmployee,
   type T,
+  recordEmailEvent,
+  recordSmsEvent,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 9, 1, 9, 0, 0);
@@ -177,13 +180,13 @@ describe('campaign sends: the drain', () => {
     await w.t.mutation(fn.recordSendResults, {
       campaignId,
       results: [
-        { sendId: sent, status: 'sent', brevoMessageId: 'm-1' },
+        { sendId: sent, status: 'sent', providerMessageId: 'm-1' },
         { sendId: failed, status: 'failed', error: 'refused' },
       ],
     });
     expect(await get(w, sent)).toMatchObject({
       status: 'sent',
-      brevoMessageId: 'm-1',
+      providerMessageId: 'm-1',
       sentAt: NOW,
     });
     expect(await get(w, failed)).toMatchObject({ status: 'failed', error: 'refused', sentAt: NOW });
@@ -263,11 +266,8 @@ describe('campaign sends: the resend of all', () => {
   };
   const saved: Record<string, string | undefined> = {};
   beforeEach(() => {
-    // A Brevo key makes the e-mail provider configured, and tracked links need their base: a resend checks both.
-    for (const [name, value] of [
-      ['BREVO_API_KEY', 'test-brevo-key'],
-      ['CONVEX_SITE_URL', 'https://site.example'],
-    ]) {
+    // Tracked links need their base: a resend checks it.
+    for (const [name, value] of [['CONVEX_SITE_URL', 'https://site.example']]) {
       saved[name] = process.env[name];
       process.env[name] = value;
     }
@@ -299,7 +299,7 @@ describe('campaign sends: the resend of all', () => {
       opened: await insertSend(w, campaignId, opened, {
         status: 'sent',
         email: 'a@example.com',
-        brevoMessageId: 'm-1',
+        providerMessageId: 'm-1',
         sentAt: NOW - 1,
         openedAt: NOW,
       }),
@@ -319,6 +319,7 @@ describe('campaign sends: the resend of all', () => {
 
   test('the sends are re-queued page by page, the drain follows the last page, and the campaign reads preparing meanwhile', async () => {
     const w = await setup();
+    await seedBrevo(w.t);
     const { campaignId, sends } = await sentCampaign(w);
 
     expect(await resendAll(w, campaignId)).toBe(4);
@@ -390,6 +391,7 @@ describe('campaign sends: the resend of all', () => {
 
   test('a campaign with nobody to reach ends sent without a drain; one that is deleted, or being sent, stops the chain', async () => {
     const w = await setup();
+    await seedBrevo(w.t);
     const nobody = await createLead(w, { email: undefined });
     const campaignId = await insertCampaign(w, { status: 'failed', totalCount: 1, failedCount: 1 });
     await insertSend(w, campaignId, nobody, { status: 'skipped_no_email' });
@@ -415,6 +417,7 @@ describe('campaign sends: the resend of all', () => {
 
   test('a resend is refused while one runs, and does nothing to a campaign without recipients', async () => {
     const w = await setup();
+    await seedBrevo(w.t);
     const { campaignId, sends } = await sentCampaign(w);
     await resendAll(w, campaignId);
     await expect(resendAll(w, campaignId)).rejects.toThrow(/campaign_sending/);
@@ -438,10 +441,10 @@ describe('campaign events: e-mail', () => {
     const campaignId = await insertCampaign(w);
     const sendId = await insertSend(w, campaignId, leadId, {
       status: 'sent',
-      brevoMessageId: 'm-1',
+      providerMessageId: 'm-1',
     });
     const event = (type: Doc<'campaignEvents'>['type'], eventAt: number, extra = {}) =>
-      w.t.mutation(fn.recordBrevoEmailEvent, { brevoMessageId: 'm-1', type, eventAt, ...extra });
+      recordEmailEvent(w.t, { providerMessageId: 'm-1', type, eventAt, ...extra });
     return { leadId, campaignId, sendId, event };
   }
 
@@ -515,8 +518,8 @@ describe('campaign events: e-mail', () => {
   test('an event for a message no send carries is dropped', async () => {
     const w = await setup();
     const { sendId } = await sentEmail(w);
-    await w.t.mutation(fn.recordBrevoEmailEvent, {
-      brevoMessageId: 'unknown',
+    await recordEmailEvent(w.t, {
+      providerMessageId: 'unknown',
       type: 'opened',
       eventAt: NOW,
     });
@@ -530,13 +533,13 @@ describe('campaign events: text messages', () => {
     const campaignId = await insertCampaign(w, { channel: 'sms' });
     const sendId = await insertSend(w, campaignId, leadId, {
       status: 'sent',
-      brevoMessageId: 'sms-1',
+      providerMessageId: 'sms-1',
       phone: '+33612345678',
       smsRecipient: '33612345678',
     });
     const event = (msgStatus: string, eventAt: number, by: { recipient?: string } = {}) =>
-      w.t.mutation(fn.handleSmsEvent, {
-        ...(by.recipient ? { recipient: by.recipient } : { brevoMessageId: 'sms-1' }),
+      recordSmsEvent(w.t, {
+        ...(by.recipient ? { recipient: by.recipient } : { providerMessageId: 'sms-1' }),
         msgStatus,
         eventAt,
       });
@@ -601,7 +604,7 @@ describe('campaign events: text messages', () => {
       const notes = await notesOf(w, leadId);
       expect(notes).toHaveLength(1);
       expect(notes[0]).toMatchObject({
-        content: 'Désinscription SMS : le contact a répondu STOP (événement Brevo).',
+        content: 'Désinscription SMS : le contact a répondu STOP.',
         isPinned: false,
       });
       expect(notes[0].createdBy).toBeUndefined();
@@ -625,8 +628,8 @@ describe('campaign events: text messages', () => {
     expect((await eventsOf(w, sendId)).map((e) => e.type)).toEqual(['unsubscribed']);
 
     await event('unsubscribed', NOW + 2, { recipient: '+33 7 00 00 00 00' });
-    await w.t.mutation(fn.handleSmsEvent, {
-      brevoMessageId: 'unknown',
+    await recordSmsEvent(w.t, {
+      providerMessageId: 'unknown',
       msgStatus: 'delivered',
       eventAt: NOW + 3,
     });

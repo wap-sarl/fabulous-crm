@@ -1,6 +1,8 @@
 import type { QueryCtx } from '../../_generated/server';
-import { type PluginKey, PLUGINS, pluginsTagged } from '../../_lib/validators/plugins';
+import { isPluginKey, type PluginKey, PLUGINS, pluginsTagged } from '../../_lib/validators/plugins';
 import { landingPagesHaveData, publishedPageUrls } from '../landingPages/plugin';
+import { brevoMessaging } from '../messaging/brevo';
+import type { MessagingProvider } from '../messaging/types';
 import { discordChannel } from '../notifications/channels/discord';
 import type { NotificationChannel } from '../notifications/channels/index';
 import { slackChannel } from '../notifications/channels/slack';
@@ -19,6 +21,8 @@ export interface PluginContribution {
   publicUrls?: (ctx: Pick<QueryCtx, 'db'>, limit: number) => Promise<string[]>;
   /** The provider of a plugin tagged `telephony`: « Appeler » and the calls it records while the plugin is installed and connected. */
   telephony?: TelephonyProvider;
+  /** The provider of a plugin tagged `email-provider`, `sms-provider` or both, with the part of each tag: what sends while the plugin is installed and connected. */
+  messaging?: MessagingProvider;
 }
 
 /** One entry per key of the catalogue: a key without one does not compile. */
@@ -27,6 +31,7 @@ export const PLUGIN_REGISTRY: Record<PluginKey, PluginContribution> = {
   slack: { channel: slackChannel },
   discord: { channel: discordChannel },
   aircall: { telephony: aircallTelephony },
+  brevo: { messaging: brevoMessaging },
 };
 
 export const pluginContribution = (key: PluginKey): PluginContribution => PLUGIN_REGISTRY[key];
@@ -48,4 +53,22 @@ export const pluginKeys = (): PluginKey[] => PLUGINS.map((plugin) => plugin.key)
 export function pluginTelephony(key: string): TelephonyProvider | null {
   const plugin = pluginsTagged('telephony').find((p) => p.key === key);
   return plugin ? (PLUGIN_REGISTRY[plugin.key as PluginKey].telephony ?? null) : null;
+}
+
+/** The plugins that send on a channel, in the catalogue's order. */
+export function messagingPlugins(
+  channel: 'email' | 'sms',
+): { key: PluginKey; provider: MessagingProvider }[] {
+  return pluginsTagged(channel === 'email' ? 'email-provider' : 'sms-provider').flatMap(
+    (plugin) => {
+      const key = plugin.key as PluginKey;
+      const provider = PLUGIN_REGISTRY[key].messaging;
+      return provider?.[channel] ? [{ key, provider }] : [];
+    },
+  );
+}
+
+/** The messaging provider of a plugin, or null when the key is no messaging plugin of the catalogue. */
+export function pluginMessaging(key: string): MessagingProvider | null {
+  return isPluginKey(key) ? (PLUGIN_REGISTRY[key].messaging ?? null) : null;
 }

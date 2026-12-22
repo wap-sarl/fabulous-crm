@@ -25,6 +25,12 @@ const ALLOWED: Record<string, string[]> = {
     'convex/lib/notifications/channels/discord.ts',
     'src/pages/settings/DiscordSettingsPage.tsx',
   ],
+  // The migration of what Brevo left in the core has to name it.
+  brevo: [
+    'convex/lib/messaging/brevo.ts',
+    'convex/migrations.ts',
+    'src/pages/settings/BrevoSettingsPage.tsx',
+  ],
   aircall: ['convex/lib/telephony/aircall.ts', 'src/pages/settings/AircallSettingsPage.tsx'],
 };
 
@@ -49,6 +55,21 @@ describe('the plugin registry', () => {
     expect(pluginChannels().map((c) => c.key)).toEqual(tagged);
     // The notification registry is the core's e-mail, then the plugins' channels in the catalogue's order.
     expect(NOTIFICATION_CHANNELS.map((c) => c.key)).toEqual(['email', ...tagged]);
+  });
+
+  test('brings to each plugin tagged as an e-mail or SMS provider the matching part, and to no other', () => {
+    for (const plugin of PLUGINS) {
+      const messaging = PLUGIN_REGISTRY[plugin.key].messaging;
+      const tags: readonly string[] = plugin.tags;
+      expect([plugin.key, messaging?.email !== undefined]).toEqual([
+        plugin.key,
+        tags.includes('email-provider'),
+      ]);
+      expect([plugin.key, messaging?.sms !== undefined]).toEqual([
+        plugin.key,
+        tags.includes('sms-provider'),
+      ]);
+    }
   });
 
   test('no file of the core spells a plugin’s key: a key is written in the catalogue, the registry, the page map and the plugin’s own files only', () => {

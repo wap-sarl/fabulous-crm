@@ -1,4 +1,4 @@
-/** The opt-out line of every SMS; Brevo substitutes its short code at send time. Added where a message leaves, so a workflow written before the rule carries it too; the editors pre-fill it so authors see it. */
+/** The opt-out line of every SMS; the provider replaces `[STOP_CODE]` with its own code at send time. Added where a message leaves, so a workflow written before the rule carries it too; the editors pre-fill it so authors see it. */
 export const SMS_STOP_LINE = 'STOP au [STOP_CODE]';
 
 /** Whether a body already carries the line, wherever the author left it. */

@@ -7,6 +7,7 @@ export const activityTypeValidator = v.union(
   v.literal('meeting'),
   v.literal('task'),
   v.literal('email'),
+  v.literal('sms'),
   v.literal('note'),
 );
 export type ActivityType = Infer<typeof activityTypeValidator>;

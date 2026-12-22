@@ -8,10 +8,10 @@ import {
   createTestConvex,
   pinClock,
   runAll,
-  seedConfig,
   seedEmployee,
   setConsentChannels,
   type T,
+  seedBrevo,
 } from './helpers';
 
 const NOW = Date.parse('2026-10-12T10:00:00Z');
@@ -42,12 +42,11 @@ async function setup(): Promise<{
 }> {
   // The route hashes the address with a key derived from the auth secret; the campaigns need a provider.
   process.env.BETTER_AUTH_SECRET = 'test-auth-secret';
-  process.env.BREVO_API_KEY = 'test-brevo-key';
   const t = createTestConvex();
+  await seedBrevo(t);
   pinClock(NOW);
   const emp = await seedEmployee(t, { email: 'admin@example.com', role: 'admin' });
   const as = asIdentity(t, emp.identity);
-  await seedConfig(t);
   await as.mutation(api.features.subscriptions.mutations.ensureDefaults, {});
   const rows = await as.query(api.features.subscriptions.queries.listSubscriptionTypes, {});
   const byName = (name: string) =>

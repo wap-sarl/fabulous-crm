@@ -17,7 +17,7 @@ import {
 
 const NOW = Date.UTC(2026, 10, 12, 9, 0, 0);
 const MINUTE = 60_000;
-const ENV = ['BREVO_API_KEY', 'SECRETS_KEY', 'SECRETS_KEY_NEXT'] as const;
+const ENV = ['SECRETS_KEY', 'SECRETS_KEY_NEXT'] as const;
 // Running the scheduled work lands the fake clock on the real time: the sessions must outlive that.
 const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 /** Webhooks no other test file uses: the id marks them as ours. */

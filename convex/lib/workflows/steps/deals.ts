@@ -1,6 +1,6 @@
 import { refusalText } from '../../../_lib/refusal';
 import { createDealRecord, latestOpenDealOfLead, moveDealToStage } from '../../deals/records';
-import { renderPlaceholders } from '../../email/brevo';
+import { renderPlaceholders } from '../../email/render';
 import { leadParams } from '../params';
 import { advanceRun, logStep, type NodeOf, type StepContext } from '../runs';
 

@@ -3,7 +3,8 @@
 /** Node only, as the single module importing nodemailer: never re-exported from the lib barrel, and imported by 'use node' action files alone. */
 
 import nodemailer, { type Transporter } from 'nodemailer';
-import type { EmailSender, SmtpSettings } from './provider';
+import type { SmtpSettings } from '../messaging/providers';
+import type { EmailMessage, EmailSender, SendResult } from '../messaging/types';
 
 /** Pooled, so a campaign batch reuses connections instead of one handshake per message; no `auth` without a user, for a relay that is open or authenticated by IP. */
 export function createSmtpTransport(smtp: SmtpSettings): Transporter {
@@ -16,22 +17,12 @@ export function createSmtpTransport(smtp: SmtpSettings): Transporter {
   });
 }
 
-/** Never throws and answers as `sendBrevoEmail` does; the `messageId` is nodemailer's synthetic one, as SMTP has no delivery or open webhook to correlate. */
+/** Never throws and answers as a plugin does; the `messageId` is nodemailer's synthetic one, as SMTP has no delivery or open webhook to correlate. */
 export async function sendSmtpEmail(
   transport: Transporter,
   sender: EmailSender,
-  {
-    to,
-    subject,
-    htmlContent,
-    attachment,
-  }: {
-    to: { email: string; name?: string }[];
-    subject: string;
-    htmlContent: string;
-    attachment?: { name: string; content: string }; // content = base64
-  },
-): Promise<{ ok: boolean; status: number; error?: string; messageId?: string }> {
+  { to, subject, htmlContent, attachment }: EmailMessage,
+): Promise<SendResult> {
   try {
     const info = await transport.sendMail({
       from: { name: sender.name, address: sender.email },

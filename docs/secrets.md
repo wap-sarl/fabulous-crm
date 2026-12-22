@@ -1,12 +1,12 @@
 # Secrets at rest
 
-The five secrets a deployment stores in `appConfig` (`email.brevoApiKey`,
-`email.brevoWebhookSecret`, `email.smtpPass`, `auth.socialProviders[].clientSecret`,
-`auth.ssoProviders[].clientSecret`) are written as ciphertext when `SECRETS_KEY` is set:
+The secrets a deployment stores in `appConfig` (`email.smtpPass`, the credentials and webhook
+token of each connected plugin under `messaging` and `telephony`,
+`auth.socialProviders[].clientSecret`, `auth.ssoProviders[].clientSecret`) are written as ciphertext when `SECRETS_KEY` is set:
 AES-256-GCM through Web Crypto, one random nonce per write, `v1:<nonce>:<ciphertext>` in base64
 (`convex/lib/security/crypto.ts`, `encryptSecret` / `decryptSecret`). They are decrypted only where they
-are used: the Better Auth request handler (`createAuth`), `resolveEmailProvider` and
-`resolveBrevo`. Queries never return a clear value; the settings screens see presence flags.
+are used: the Better Auth request handler (`createAuth`), and the connections of the
+providers (`lib/messaging/providers.ts`, `features/telephony`). Queries never return a clear value; the settings screens see presence flags.
 
 Without `SECRETS_KEY` the community edition keeps working with secrets in clear and logs a
 warning on the first write. A hosted deployment always sets it.

@@ -1,18 +1,15 @@
 import type { api } from '@crm/lib/backend';
 import type { FunctionReturnType } from 'convex/server';
 
-type Provider = 'brevo' | 'smtp';
-
 /** Local edit state. Secret fields hold '' when unchanged (kept server-side). */
 export type Draft = {
   senderEmail: string;
   senderName: string;
   timezone: string;
   tasksDueHour: number;
-  provider: Provider;
-  brevoApiKey: string;
-  brevoWebhookSecret: string;
-  brevoSmsSender: string;
+  /** '' leaves the choice to the server: the first provider that can send. */
+  provider: string;
+  smsProvider: string;
   smtpHost: string;
   smtpPort: string;
   smtpSecure: boolean;

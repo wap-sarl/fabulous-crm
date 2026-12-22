@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
 import type { LeadAdvancedFilter } from '../../convex/_lib/validators/filters';
@@ -12,17 +12,15 @@ import {
   seedEmployee,
   type T,
   seedConfig,
+  recordEmailEvent,
+  seedBrevo,
 } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 
-beforeAll(() => {
-  // createCampaign refuses to run without a configured e-mail provider.
-  process.env.BREVO_API_KEY = 'test-brevo-key';
-});
-
 async function setup() {
   const t = createTestConvex();
+  await seedBrevo(t);
   const emp = await seedEmployee(t, { email: 'agent@example.com', role: 'admin' });
   const as = asIdentity(t, emp.identity);
   await seedConfig(t);
@@ -326,10 +324,10 @@ describe('lead scoring', () => {
       const sends = await ctx.db.query('campaignSends').collect();
       const send = sends.find((s) => s.leadId === leadId);
       if (!send) throw new Error('missing campaign send for the lead');
-      await ctx.db.patch(send._id, { brevoMessageId: 'msg-1' });
+      await ctx.db.patch(send._id, { providerMessageId: 'msg-1' });
     });
-    await t.mutation(internal.features.campaigns.internal.recordBrevoEmailEvent, {
-      brevoMessageId: 'msg-1',
+    await recordEmailEvent(t, {
+      providerMessageId: 'msg-1',
       type: 'opened',
       eventAt: Date.now(),
     });

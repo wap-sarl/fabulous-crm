@@ -6,13 +6,13 @@ import { withStopLine } from '../../lib/sms/stop';
 import { internalAction } from '../../_generated/server';
 import { internal } from '../../_generated/api';
 import {
-  isEmailProviderConfigured,
-  resolveBrevo,
+  providerRequired,
   resolveEmailProvider,
-} from '../../lib/email/provider';
+  resolveSmsProvider,
+} from '../../lib/messaging/providers';
 import { isEmailWhitelisted, isPhoneWhitelisted } from '../../lib/shared/devWhitelist';
-import { renderPlaceholders, wrapEmailHtml } from '../../lib/email/brevo';
-import { sendBrevoSms, toBrevoRecipient } from '../../lib/sms/brevo';
+import { renderPlaceholders, wrapEmailHtml } from '../../lib/email/render';
+import { smsRecipientOf } from '../../lib/sms/recipient';
 import { sendEmail } from '../email/send';
 import type { WorkflowStepOutcome } from '../../_lib/validators/workflows';
 import { WEBHOOK_TIMEOUT_MS } from '../../lib/workflows/rules';
@@ -54,8 +54,8 @@ export const runWorkflowActionStep = internalAction({
 
       if (step.kind === 'email') {
         const provider = await resolveEmailProvider(cfg);
-        if (!isEmailProviderConfigured(provider)) {
-          await complete('failed', "Fournisseur d'e-mail non configuré — envoi impossible.");
+        if (!provider) {
+          await complete('failed', providerRequired('email'));
           return null;
         }
         // In dev, only whitelisted addresses are actually contacted.
@@ -73,12 +73,12 @@ export const runWorkflowActionStep = internalAction({
       }
 
       if (step.kind === 'sms') {
-        const brevo = await resolveBrevo(cfg);
-        if (!brevo.smsAvailable) {
-          await complete('failed', 'Compte Brevo non configuré — envoi SMS impossible.');
+        const provider = await resolveSmsProvider(cfg);
+        if (!provider) {
+          await complete('failed', providerRequired('sms'));
           return null;
         }
-        const recipient = toBrevoRecipient(step.phone);
+        const recipient = smsRecipientOf(step.phone);
         if (!recipient) {
           await complete('failed', `Numéro de téléphone invalide : ${step.phone}`);
           return null;
@@ -87,11 +87,10 @@ export const runWorkflowActionStep = internalAction({
           await complete('success', 'dev_whitelist_skip');
           return null;
         }
-        const result = await sendBrevoSms(brevo.apiKey, {
+        const result = await provider.sms.send(provider.connection, {
           recipient,
           content: withStopLine(renderPlaceholders(step.smsBody, step.params, false)),
           type: 'marketing',
-          sender: brevo.smsSender,
         });
         await complete(result.ok ? 'success' : 'failed', result.ok ? undefined : result.error);
         return null;

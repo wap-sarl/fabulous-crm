@@ -8,7 +8,7 @@ import { internal } from '../../_generated/api';
 import { employeeAction } from '../../_lib/auth';
 import { TEST_EMAIL, generateEmailHtml, subjectOf } from '../../auth/emailTemplates';
 import { emailBrandOf } from '../../lib/email/brand';
-import { resolveEmailProvider } from '../../lib/email/provider';
+import { providerRequired, resolveEmailProvider } from '../../lib/messaging/providers';
 import { sendEmail } from './send';
 
 export const sendProviderEmail = internalAction({
@@ -21,6 +21,10 @@ export const sendProviderEmail = internalAction({
   handler: async (ctx, args) => {
     const cfg = await ctx.runQuery(internal.features.config.internal.getConfig);
     const provider = await resolveEmailProvider(cfg);
+    if (!provider) {
+      console.error('sendProviderEmail: no e-mail provider can send');
+      return { ok: false };
+    }
     const result = await sendEmail(provider, {
       to: [{ email: args.to }],
       subject: args.subject,
@@ -38,8 +42,9 @@ export const sendTestEmail = employeeAction({
   args: { to: v.string() },
   returns: v.object({
     to: v.string(),
-    provider: v.union(v.literal('brevo'), v.literal('smtp')),
-    from: v.object({ name: v.string(), email: v.string() }),
+    // Both absent when nothing can send.
+    provider: v.optional(v.string()),
+    from: v.optional(v.object({ name: v.string(), email: v.string() })),
     ok: v.boolean(),
     status: v.number(),
     error: v.optional(v.string()),
@@ -48,6 +53,9 @@ export const sendTestEmail = employeeAction({
   handler: async (ctx, args) => {
     const cfg = await ctx.runQuery(internal.features.config.internal.getConfig);
     const provider = await resolveEmailProvider(cfg);
+    if (!provider) {
+      return { to: args.to, ok: false, status: 0, error: providerRequired('email') };
+    }
     const brand = await emailBrandOf(ctx, cfg);
     const result = await sendEmail(provider, {
       to: [{ email: args.to }],
@@ -56,7 +64,7 @@ export const sendTestEmail = employeeAction({
     });
     return {
       to: args.to,
-      provider: provider.kind,
+      provider: provider.key,
       from: provider.sender,
       ok: result.ok,
       status: result.status,

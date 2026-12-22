@@ -47,6 +47,12 @@ const PAGES: Record<PluginKey, PluginRoute[]> = {
       ),
     },
   ],
+  brevo: [
+    {
+      path: '/settings/brevo',
+      Page: page(() => import('../../../pages/settings/BrevoSettingsPage'), 'BrevoSettingsPage'),
+    },
+  ],
 };
 
 /** The routes of each plugin, in the catalogue's order. */

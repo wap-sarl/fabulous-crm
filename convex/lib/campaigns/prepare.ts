@@ -17,7 +17,7 @@ import {
 } from '../leads/tableFilters';
 import { loadPropertyDefsById } from '../properties/definitions';
 import { loadVisibility, scopedReader } from '../roles/visibility';
-import { toBrevoRecipient } from '../sms/brevo';
+import { smsRecipientOf } from '../sms/recipient';
 import { buildSendParams } from './params';
 import { scheduleDrain } from './drain';
 import { loadSendAt } from './sendTime';
@@ -138,7 +138,7 @@ export async function prepareBatch(
       email: isSms ? undefined : lead.email,
       phone: isSms ? lead.phone : undefined,
       // Normalized recipient so an inbound STOP webhook can be matched by phone.
-      smsRecipient: isSms ? (toBrevoRecipient(lead.phone) ?? undefined) : undefined,
+      smsRecipient: isSms ? (smsRecipientOf(lead.phone) ?? undefined) : undefined,
       params,
       status: 'pending',
       variant,

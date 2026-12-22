@@ -116,4 +116,6 @@ export type SendInfo =
       count: number;
       stage: 'create' | 'preparing' | 'prepared' | 'resend';
     }
-  | { source: 'workflow'; channel: 'email' | 'sms'; count: 1 };
+  | { source: 'workflow'; channel: 'email' | 'sms'; count: 1 }
+  // One message an employee writes from a contact's page.
+  | { source: 'contact'; channel: 'email' | 'sms'; count: 1 };

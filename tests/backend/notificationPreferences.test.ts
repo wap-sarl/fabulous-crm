@@ -17,10 +17,11 @@ import {
   seedEmployee,
   seedLead,
   type T,
+  brevoConfig,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 10, 4, 9, 0, 0);
-const ENV = ['BREVO_API_KEY', 'SECRETS_KEY', 'SECRETS_KEY_NEXT'] as const;
+const ENV = ['SECRETS_KEY', 'SECRETS_KEY_NEXT'] as const;
 // Running the scheduled work lands the fake clock on the real time: the sessions must outlive that.
 const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -71,8 +72,8 @@ async function setup(config: { email?: boolean; plugins?: 'landing-pages'[] } = 
     sessionTtlMs: SESSION_TTL_MS,
   });
   await seedConfig(t, {
-    plugins: config.plugins ?? [],
-    ...(config.email !== false && { email: { provider: 'brevo', brevoApiKey: 'xkeysib-test' } }),
+    ...(config.email !== false && brevoConfig('xkeysib-test')),
+    plugins: [...(config.plugins ?? []), ...(config.email !== false ? ['brevo'] : [])],
   });
   return {
     t,
@@ -222,7 +223,7 @@ describe('a person’s notification preferences', () => {
     const { t, lou, camille, asCamille } = await setup();
     await update(asCamille, { channels: { email: { enabled: true } } });
     const config = await t.run((ctx) => ctx.db.query('appConfig').first());
-    await t.run((ctx) => ctx.db.patch(config!._id, { email: undefined }));
+    await t.run((ctx) => ctx.db.patch(config!._id, { messaging: undefined }));
 
     expect((await read(asCamille)).channels).toEqual([]);
     expect((await storedOf(t, camille.userId))[0]!.channels).toEqual({ email: { enabled: true } });
@@ -241,9 +242,7 @@ describe('a person’s notification preferences', () => {
     expect(await inboxOf(t, camille.userId)).toHaveLength(1);
     expect(await deliveries(t)).toEqual([]);
 
-    await t.run((ctx) =>
-      ctx.db.patch(config!._id, { email: { provider: 'brevo', brevoApiKey: 'xkeysib-test' } }),
-    );
+    await t.run((ctx) => ctx.db.patch(config!._id, { ...brevoConfig('xkeysib-test') }));
     expect((await read(asCamille)).channels[0]).toMatchObject({ key: 'email', enabled: true });
   });
 });

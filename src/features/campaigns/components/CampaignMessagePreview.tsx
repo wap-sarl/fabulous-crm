@@ -1,13 +1,13 @@
 import { FileWarning, MessageSquare } from 'lucide-react';
 import { cn } from '@crm/design-system';
 
-/** An email carries `subject` and `html`, an SMS `sms`, a Brevo-template email only `templateId`: its HTML lives on Brevo, so it cannot be previewed. */
+/** An email carries `subject` and `html`, an SMS `sms`, an email from a provider's template only `templateId`: its HTML lives there, so it cannot be previewed. */
 export interface MessagePreviewData {
   channel: 'email' | 'sms';
   subject?: string | null;
   html?: string | null;
   sms?: string | null;
-  templateId?: number | null;
+  templateId?: string | null;
 }
 
 /** Email HTML renders in a sandboxed iframe without scripts, so authored markup cannot touch the app. */
@@ -31,9 +31,9 @@ export function CampaignMessagePreview({
         <div className="text-[13px] text-soft">
           <p className="font-medium text-body">Aperçu indisponible</p>
           <p>
-            Cette campagne utilise le template Brevo{' '}
+            Cette campagne utilise le modèle{' '}
             <span className="font-mono text-body">#{templateId}</span>. Son contenu HTML est géré
-            par Brevo et n'est pas stocké dans le CRM.
+            par le fournisseur et n'est pas stocké dans le CRM.
           </p>
         </div>
       </div>

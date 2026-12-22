@@ -23,9 +23,9 @@ export const consentSourceValidator = v.union(
   v.literal('crm'),
   v.literal('public_link'),
   v.literal('import'),
-  // Brevo SMS webhook: the lead replied STOP to a marketing SMS.
+  // SMS provider webhook: the lead replied STOP to a marketing SMS.
   v.literal('sms_stop'),
-  // Brevo email webhook: the lead used Brevo's unsubscribe link or their mailbox's List-Unsubscribe button.
+  // E-mail provider webhook: the lead used the provider's unsubscribe link or their mailbox's List-Unsubscribe button.
   v.literal('email_unsubscribe'),
   // The lead checked the GDPR box of a public capture form.
   v.literal('form'),
@@ -126,7 +126,7 @@ export const campaignStatusValidator = v.union(
 /** Channel a campaign targets. Absent on legacy rows = email. */
 export const campaignChannelValidator = v.union(v.literal('email'), v.literal('sms'));
 
-/** 'marketing' gates the recipients on consent; for SMS it is also Brevo's `type`, which applies its opt-out and quiet-hours rules. */
+/** 'marketing' gates the recipients on consent; for SMS the provider is told too, and may apply its opt-out and quiet-hours rules. */
 export const messageTypeValidator = v.union(v.literal('marketing'), v.literal('transactional'));
 
 /** Left out on purpose: `marketingConsent` (a consent changes with its proof, never by a click on a link), `assignedTo` (a users id, not authorable in the composer) and `address` (composite). */
@@ -225,8 +225,8 @@ export const campaignValidator = v.object({
   ...logsValidator.fields,
   ...softDeleteValidator.fields,
   name: v.string(),
-  // Set only for an email campaign sent from a Brevo template.
-  brevoTemplateId: v.optional(v.number()),
+  // Set only for an email campaign sent from a template kept at its provider.
+  providerTemplateId: v.optional(v.string()),
   // Set when the email is authored in the CRM; the {{ params.x }} placeholders are substituted per recipient at send time.
   subject: v.optional(v.string()),
   htmlBody: v.optional(v.string()),
@@ -242,8 +242,11 @@ export const campaignValidator = v.object({
   channel: v.optional(campaignChannelValidator),
   // Tracked links authored in the composer (snapshot, like subject/htmlBody).
   trackedLinks: v.optional(v.array(campaignTrackedLinkValidator)),
-  // Stamped at send time so the analytics stay labelled right after a provider switch; absent means Brevo.
-  emailProvider: v.optional(v.union(v.literal('brevo'), v.literal('smtp'))),
+  // The provider the campaign goes through, resends included: `smtp` or a messaging plugin's key; absent on a campaign older than the choice, which takes the default.
+  provider: v.optional(v.string()),
+  // Legacy, read by nothing: moved to `provider` and `providerTemplateId` by migrations:moveCampaignProviders.
+  emailProvider: v.optional(v.string()),
+  brevoTemplateId: v.optional(v.number()),
   status: campaignStatusValidator,
   // Code of the refusal that failed the campaign during preparation (extensions), if any.
   failureReason: v.optional(v.string()),
@@ -290,7 +293,7 @@ export const campaignSendValidator = v.object({
   email: v.optional(v.string()),
   // Recipient phone (E.164-ish) for SMS campaigns; absent for email sends.
   phone: v.optional(v.string()),
-  // International, no `+`: the `to` of Brevo's SMS webhook events, so an inbound STOP finds its lead (`by_smsRecipient`).
+  // International, no `+`: the recipient a provider's SMS webhooks name, so an inbound STOP finds its lead (`by_smsRecipient`).
   smsRecipient: v.optional(v.string()),
   // Placeholder values substituted into the message ({{ params.x }}).
   params: v.record(v.string(), v.string()),
@@ -299,14 +302,17 @@ export const campaignSendValidator = v.object({
   variant: v.optional(campaignVariantValidator),
   // Not before this time: the drain takes the pending sends that are due (`by_campaign_status_sendAt`).
   sendAt: v.optional(v.number()),
+  // The send at its provider, `<provider>:<its id>` (lib/messaging/providers.ts): what its webhooks name.
+  providerMessageId: v.optional(v.string()),
+  // Legacy, read by nothing: moved to `providerMessageId` by migrations:moveSendMessageIds.
   brevoMessageId: v.optional(v.string()),
   error: v.optional(v.string()),
   sentAt: v.optional(v.number()),
-  // First time the recipient opened the email (Brevo webhook).
+  // First time the recipient opened the email (provider webhook).
   openedAt: v.optional(v.number()),
-  // First click on any link: a tracked /l/<token> link or, for email, any URL Brevo's click tracking reports.
+  // First click on any link: a tracked /l/<token> link or, for email, any URL the provider's click tracking reports.
   clickedAt: v.optional(v.number()),
-  // First-only stamps from Brevo's SMS webhook: `sentAt` above means accepted by Brevo, `deliveredAt` reached the handset.
+  // First-only stamps from the provider's SMS webhook: `sentAt` above means accepted by the provider, `deliveredAt` reached the handset.
   deliveredAt: v.optional(v.number()),
   repliedAt: v.optional(v.number()),
   unsubscribedAt: v.optional(v.number()),
@@ -316,11 +322,11 @@ export const campaignSendValidator = v.object({
 export type CampaignSend = Infer<typeof campaignSendValidator>;
 export type CampaignSendStatus = Infer<typeof campaignSendStatusValidator>;
 
-/** Brevo's webhook events plus our own; 'link_click' is kept apart from Brevo's 'clicked' so both coexist when Brevo's click tracking rewrites the same URLs. */
+/** The providers' webhook events plus our own; 'link_click' is kept apart from the provider's 'clicked' so both coexist when its click tracking rewrites the same URLs. */
 export const campaignEventTypeValidator = v.union(
   v.literal('delivered'),
   v.literal('opened'),
-  // Brevo click tracking: any URL in the email.
+  // Provider click tracking: any URL in the email.
   v.literal('clicked'),
   // Our per-recipient /l/<token> tracked links.
   v.literal('link_click'),
@@ -341,14 +347,14 @@ export const campaignEventValidator = v.object({
   sendId: v.id('campaignSends'),
   leadId: v.id('leads'),
   type: campaignEventTypeValidator,
-  // Brevo's event timestamp (ts_epoch, ms) when provided, else our receive time.
+  // The provider's event timestamp (ms) when given, else our receive time.
   eventAt: v.number(),
-  // 'clicked': the clicked URL as reported by Brevo.
+  // 'clicked': the clicked URL as reported by the provider.
   url: v.optional(v.string()),
   // 'link_click': key/label of the campaign tracked link.
   linkKey: v.optional(v.string()),
   linkLabel: v.optional(v.string()),
-  // Bounces/blocked/error: Brevo's reason string.
+  // Bounces/blocked/error: the provider's reason string.
   reason: v.optional(v.string()),
 });
 

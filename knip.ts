@@ -4,7 +4,7 @@ import type { KnipConfig } from 'knip';
 const convexEntries = [
   'convex/{http,crons,auth,auth.config,convex.config,schema,migrations}.ts',
   'convex/auth/**/*.ts',
-  'convex/features/**/{queries,mutations,actions,internal,writes}.ts',
+  'convex/features/**/{queries,mutations,actions,internal,writes,contact}.ts',
   'convex/{seed,setup}/**/*.ts',
 ];
 // The extension seam: what the overlay replaces and the types it builds on.

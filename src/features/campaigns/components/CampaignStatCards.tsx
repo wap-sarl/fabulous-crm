@@ -148,15 +148,15 @@ export function CampaignStatCards({
       />
       <StatCard
         label={
-          campaign.brevoTemplateId !== undefined
-            ? 'Template Brevo'
+          campaign.providerTemplateId !== undefined
+            ? 'Modèle du fournisseur'
             : campaign.channel === 'sms'
               ? 'Canal'
               : 'Contenu'
         }
         value={
-          campaign.brevoTemplateId !== undefined
-            ? `#${campaign.brevoTemplateId}`
+          campaign.providerTemplateId !== undefined
+            ? `#${campaign.providerTemplateId}`
             : campaign.channel === 'sms'
               ? campaign.messageType === 'transactional'
                 ? 'SMS · Transactionnel'

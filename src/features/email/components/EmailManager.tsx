@@ -13,14 +13,10 @@ import {
   SelectTrigger,
   SelectValue,
   Spinner,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
 } from '@crm/design-system';
 import type { Draft } from '../types';
 import { timeZoneOptions } from '@crm/lib/timezone';
-import { BrevoSettings } from './BrevoSettings';
+import { DefaultProviders } from './DefaultProviders';
 import { SmtpSettings } from './SmtpSettings';
 import { errorText } from '@crm/lib/errors';
 
@@ -75,9 +71,7 @@ export function EmailManager() {
       timezone: config.timezone,
       tasksDueHour: config.tasksDueHour,
       provider: config.email.provider,
-      brevoApiKey: '',
-      brevoWebhookSecret: '',
-      brevoSmsSender: config.email.brevoSmsSender,
+      smsProvider: config.email.smsProvider,
       smtpHost: config.email.smtpHost,
       smtpPort: config.email.smtpPort != null ? String(config.email.smtpPort) : '',
       smtpSecure: config.email.smtpSecure,
@@ -126,19 +120,17 @@ export function EmailManager() {
         tasksDueHour: draft.tasksDueHour,
         email: {
           provider: draft.provider,
-          // Empty secret → undefined → server keeps the stored value.
-          brevoApiKey: draft.brevoApiKey || undefined,
-          brevoWebhookSecret: draft.brevoWebhookSecret || undefined,
-          brevoSmsSender: draft.brevoSmsSender,
+          smsProvider: draft.smsProvider,
           smtpHost: draft.smtpHost,
           smtpPort: port,
           smtpSecure: draft.smtpSecure,
           smtpUser: draft.smtpUser,
+          // Empty secret → undefined → server keeps the stored value.
           smtpPass: draft.smtpPass || undefined,
         },
       });
       // Clear typed secrets so they revert to the masked "saved" state.
-      setDraft((d) => (d ? { ...d, brevoApiKey: '', brevoWebhookSecret: '', smtpPass: '' } : d));
+      setDraft((d) => (d ? { ...d, smtpPass: '' } : d));
       setSuccess(true);
     } catch (e) {
       setError(
@@ -151,9 +143,7 @@ export function EmailManager() {
     }
   };
 
-  const isSmtp = draft.provider === 'smtp';
-
-  // One save persists the whole config, so it lives outside the tabs.
+  // One save persists the whole page.
   const saveRow = (
     <div className="flex items-center gap-3">
       <Button onClick={handleSave} loading={busy}>
@@ -174,13 +164,13 @@ export function EmailManager() {
 
   return (
     <div className="space-y-6">
-      {/* The sender is the "From" of every e-mail, whatever the provider below. */}
+      {/* The sender is the "From" of every e-mail, whatever the provider. */}
       <Card className="space-y-5 p-6">
         <div>
           <h2 className="text-sm font-semibold text-ink">Expéditeur des e-mails</h2>
           <p className="text-xs text-muted-foreground">
             Adresse « De » utilisée pour tous les e-mails (campagnes, invitations, connexion). Le
-            domaine doit être un expéditeur vérifié chez Brevo, sinon l'envoi est refusé.
+            domaine doit être un expéditeur vérifié chez le fournisseur, sinon l'envoi est refusé.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -243,22 +233,9 @@ export function EmailManager() {
         </div>
       </Card>
 
-      <Tabs defaultValue={isSmtp ? 'smtp' : 'brevo'} className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="brevo">Brevo</TabsTrigger>
-          <TabsTrigger value="smtp">SMTP</TabsTrigger>
-        </TabsList>
+      <DefaultProviders draft={draft} set={set} />
 
-        {/* The Brevo account always powers SMS, and e-mail only when the toggle below is on. */}
-        <TabsContent value="brevo" className="space-y-6">
-          <BrevoSettings draft={draft} email={email} isSmtp={isSmtp} set={set} />
-        </TabsContent>
-
-        {/* SMTP TAB — e-mail only; enabling it turns Brevo e-mail off. */}
-        <TabsContent value="smtp" className="space-y-6">
-          <SmtpSettings draft={draft} email={email} isSmtp={isSmtp} set={set} />
-        </TabsContent>
-      </Tabs>
+      <SmtpSettings draft={draft} email={email} set={set} />
 
       {/* The test goes through the saved config, not the draft, and shows the provider's exact response so a failure is not silent. */}
       <Card className="space-y-4 p-6">

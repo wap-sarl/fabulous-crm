@@ -20,11 +20,12 @@ import {
   seedConfig,
   seedEmployee,
   type T,
+  brevoConfig,
 } from './helpers';
 
 const NOW = Date.UTC(2026, 10, 4, 9, 0, 0);
 const MINUTE = 60_000;
-const ENV = ['BREVO_API_KEY', 'DEV_WHITELIST_EMAILS'] as const;
+const ENV = ['DEV_WHITELIST_EMAILS'] as const;
 // Running the scheduled work lands the fake clock on the real time: the sessions must outlive that.
 const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 /** Addresses no other test file uses. */
@@ -91,7 +92,7 @@ async function setup() {
   await seedConfig(t, {
     organizationName: 'Clinique Nord',
     appUrl: 'https://crm.example.com/',
-    email: { provider: 'brevo', brevoApiKey: 'xkeysib-test' },
+    ...brevoConfig('xkeysib-test'),
   });
   const asLou = asIdentity(t, lou.identity);
   const asCamille = asIdentity(t, camille.identity);
@@ -455,7 +456,7 @@ describe('a delivery', () => {
   test('is skipped when the deployment no longer has an e-mail provider', async () => {
     await skippedWhen('channel_not_available', async ({ t }) => {
       const config = await t.run((ctx) => ctx.db.query('appConfig').first());
-      await t.run((ctx) => ctx.db.patch(config!._id, { email: undefined }));
+      await t.run((ctx) => ctx.db.patch(config!._id, { messaging: undefined }));
     });
   });
 

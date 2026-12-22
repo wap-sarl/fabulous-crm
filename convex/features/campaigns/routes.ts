@@ -1,22 +1,9 @@
 import type { HttpRouter } from 'convex/server';
 import { httpAction } from '../../_generated/server';
 import { internal } from '../../_generated/api';
-import { resolveBrevo } from '../../lib/email/provider';
-import { timingSafeEqual } from '../../lib/security/crypto';
 import { randomToken, sha256Base64Url } from '../../lib/security/crypto';
 import { LINK_GRANT_PARAM } from '../../_lib/validators/tracking';
 import { clientIpOf, enforceRateLimit } from '../../lib/security/rateLimits';
-import { BREVO_EMAIL_EVENT_TYPE } from '../../lib/campaigns/events';
-
-/** The header keeps the account secret out of URLs and logs; Brevo's per-message SMS `webUrl` cannot send headers, so that path has its own query-string secret. */
-function authorizeWebhook(request: Request, secrets: { header?: string; query?: string }): boolean {
-  const headerValue = request.headers.get('x-webhook-secret');
-  if (secrets.header && headerValue && timingSafeEqual(headerValue, secrets.header)) {
-    return true;
-  }
-  const queryValue = new URL(request.url).searchParams.get('secret');
-  return !!(secrets.query && queryValue && timingSafeEqual(queryValue, secrets.query));
-}
 
 /** Minimal French page for tracked-link responses (no-redirect thanks / 404). */
 function htmlResponse(message: string, status: number): Response {
@@ -39,89 +26,6 @@ function withLinkParam(url: string, grant: string): string {
 }
 
 export function registerCampaignsRoutes(http: HttpRouter): void {
-  // Hit by the per-message `webUrl` (query-string secret) and by the account-level inbound registration (header secret); always 200 so Brevo does not retry.
-  http.route({
-    path: '/webhooks/brevo/sms',
-    method: 'POST',
-    handler: httpAction(async (ctx, request) => {
-      const cfg = await ctx.runQuery(internal.features.config.internal.getConfig);
-      const brevo = await resolveBrevo(cfg);
-      if (
-        !brevo.webhookSecret ||
-        !authorizeWebhook(request, { header: brevo.webhookSecret, query: brevo.smsWebhookSecret })
-      ) {
-        return new Response('Unauthorized', { status: 401 });
-      }
-
-      const event = (await request.json().catch(() => null)) as {
-        msg_status?: string;
-        messageId?: number | string;
-        // The recipient phone, on inbound events (STOP, reply): it finds the lead when the messageId is a fresh inbound one.
-        to?: number | string;
-        // Unix seconds: the event's own time orders the timeline and sets the first-only markers.
-        ts_event?: number;
-        // The text of an inbound reply, "STOP" included.
-        reply?: string;
-      } | null;
-
-      if (event?.msg_status && (event.messageId !== undefined || event.to !== undefined)) {
-        await ctx.runMutation(internal.features.campaigns.internal.handleSmsEvent, {
-          brevoMessageId: event.messageId !== undefined ? String(event.messageId) : undefined,
-          recipient: event.to !== undefined ? String(event.to) : undefined,
-          reply: typeof event.reply === 'string' ? event.reply : undefined,
-          msgStatus: event.msg_status,
-          eventAt: typeof event.ts_event === 'number' ? event.ts_event * 1000 : Date.now(),
-        });
-      }
-
-      return new Response(null, { status: 200 });
-    }),
-  });
-
-  // Always 200 on valid auth, a non-2xx makes Brevo retry for ever; the query-string secret only serves a registration older than the header.
-  http.route({
-    path: '/webhooks/brevo/email',
-    method: 'POST',
-    handler: httpAction(async (ctx, request) => {
-      const cfg = await ctx.runQuery(internal.features.config.internal.getConfig);
-      const brevo = await resolveBrevo(cfg);
-      if (
-        !brevo.webhookSecret ||
-        !authorizeWebhook(request, { header: brevo.webhookSecret, query: brevo.webhookSecret })
-      ) {
-        return new Response('Unauthorized', { status: 401 });
-      }
-      // Email does not go through Brevo: acknowledge and drop, so a stale Brevo registration cannot write events under SMTP mode.
-      if (!brevo.emailIsBrevo) {
-        return new Response(null, { status: 200 });
-      }
-
-      const event = (await request.json().catch(() => null)) as {
-        event?: string;
-        'message-id'?: string;
-        ts_epoch?: number; // ms
-        ts_event?: number; // seconds
-        link?: string;
-        reason?: string;
-      } | null;
-
-      const type = event?.event ? BREVO_EMAIL_EVENT_TYPE[event.event] : undefined;
-      const messageId = event?.['message-id'];
-      if (type && messageId) {
-        await ctx.runMutation(internal.features.campaigns.internal.recordBrevoEmailEvent, {
-          brevoMessageId: messageId,
-          type,
-          eventAt:
-            event?.ts_epoch ?? (event?.ts_event !== undefined ? event.ts_event * 1000 : Date.now()),
-          url: event?.link,
-          reason: event?.reason,
-        });
-      }
-
-      return new Response(null, { status: 200 });
-    }),
-  });
-
   // The per-recipient tracked link is public by design: the token is the secret.
   http.route({
     pathPrefix: '/l/',
