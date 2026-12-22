@@ -26,3 +26,12 @@ export const callEventValidator = v.object({
   link: v.optional(v.string()),
 });
 export type CallEvent = Infer<typeof callEventValidator>;
+
+/** The last lead a user rang through « Appeler » at a number: several contacts can share one, and the provider's call comes back without saying which was meant. */
+export const telephonyDialValidator = v.object({
+  userId: v.id('users'),
+  // phoneKey of the number rung.
+  phone: v.string(),
+  leadId: v.id('leads'),
+  dialedAt: v.number(),
+});

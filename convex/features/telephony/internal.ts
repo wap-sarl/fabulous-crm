@@ -68,6 +68,7 @@ export const dialTarget = internalQuery({
   returns: v.object({
     plugin: v.string(),
     credentials: v.record(v.string(), v.string()),
+    userId: v.id('users'),
     email: v.string(),
     to: v.string(),
   }),
@@ -85,9 +86,26 @@ export const dialTarget = internalQuery({
     return {
       plugin: active.plugin,
       credentials: active.settings.credentials,
+      userId: user._id,
       email: user.email,
       to,
     };
+  },
+});
+
+/** Remembers which lead the user rang at that number, for the call the webhook brings back. One row per user and number. */
+export const rememberDial = internalMutation({
+  args: { userId: v.id('users'), phone: v.string(), leadId: v.id('leads') },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const dialedAt = Date.now();
+    const known = await ctx.db
+      .query('telephonyDials')
+      .withIndex('by_user_phone', (q) => q.eq('userId', args.userId).eq('phone', args.phone))
+      .first();
+    if (known) await ctx.db.patch(known._id, { leadId: args.leadId, dialedAt });
+    else await ctx.db.insert('telephonyDials', { ...args, dialedAt });
+    return null;
   },
 });
 
@@ -158,14 +176,6 @@ export const recordCall = internalMutation({
 
     const phone = phoneKey(call.remoteNumber);
     if (!phone) return null;
-    // ponytail: the first live lead of that number; a number shared by several contacts goes to one of them.
-    const leads = await ctx.db
-      .query('leads')
-      .withIndex('by_dedupe_phone', (q) => q.eq('dedupe.phone', phone))
-      .take(20);
-    const lead = leads.find(isNotDeleted);
-    if (!lead) return null;
-
     const email = call.userEmail?.trim().toLowerCase();
     const owner = email
       ? await ctx.db
@@ -175,6 +185,28 @@ export const recordCall = internalMutation({
           )
           .first()
       : null;
+
+    // An outgoing call goes on the lead its caller rang through « Appeler » at that number: several contacts can share it.
+    const dial =
+      owner && call.direction === 'outbound'
+        ? await ctx.db
+            .query('telephonyDials')
+            .withIndex('by_user_phone', (q) => q.eq('userId', owner._id).eq('phone', phone))
+            .first()
+        : null;
+    const dialed = dial ? await ctx.db.get(dial.leadId) : null;
+    // ponytail: otherwise the first live lead of that number; an incoming call to a shared number goes to one of them.
+    const lead =
+      dialed && isNotDeleted(dialed)
+        ? dialed
+        : (
+            await ctx.db
+              .query('leads')
+              .withIndex('by_dedupe_phone', (q) => q.eq('dedupe.phone', phone))
+              .take(20)
+          ).find(isNotDeleted);
+    if (!lead) return null;
+
     // A trashed company would refuse the activity: the call goes on the lead alone.
     const company = lead.companyId ? await ctx.db.get(lead.companyId) : null;
     const companyId: Id<'companies'> | undefined =

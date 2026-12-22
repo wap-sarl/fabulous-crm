@@ -195,6 +195,26 @@ describe('the telephony webhook', () => {
     expect(recorded[0]?.companyId).toBeUndefined();
   });
 
+  test('a number two contacts share: the outgoing call goes on the one rung through « Appeler »', async () => {
+    const { t, emp, as, connect } = await setup();
+    await connect();
+    const otherId = await as.mutation(api.features.leads.mutations.createLead, {
+      firstName: 'Jeanne',
+      lastName: 'Martin',
+      phone: '+33612345678',
+      ownerIds: [emp.userId],
+    });
+    await as.action(api.features.telephony.actions.dial, { leadId: otherId });
+    await post(t, { event: 'call.ended', token: TOKEN, data: call });
+    const recorded = await t.run((ctx) =>
+      ctx.db
+        .query('activities')
+        .withIndex('by_telephonyCallId', (q) => q.eq('telephonyCallId', 'aircall:4242'))
+        .collect(),
+    );
+    expect(recorded.map((a) => a.leadId)).toEqual([otherId]);
+  });
+
   test('a number no contact has, or another event, records nothing', async () => {
     const { t, calls, connect } = await setup();
     await connect();

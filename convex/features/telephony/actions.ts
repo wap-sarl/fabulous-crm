@@ -115,6 +115,7 @@ export const dial = employeeAction({
     const target: {
       plugin: string;
       credentials: Record<string, string>;
+      userId: Id<'users'>;
       email: string;
       to: string;
     } = await ctx.runQuery(internal.features.telephony.internal.dialTarget, {
@@ -125,6 +126,11 @@ export const dial = employeeAction({
     if (!isPhoneWhitelisted(target.to, process.env.DEV_WHITELIST_PHONES)) {
       throw refusal('phone_not_whitelisted', { reason: 'telephony_dial' });
     }
+    await ctx.runMutation(internal.features.telephony.internal.rememberDial, {
+      userId: target.userId,
+      phone: target.to,
+      leadId: args.leadId,
+    });
     await providerOf(target.plugin).dial(await decryptAll(target.credentials), {
       email: target.email,
       to: target.to,
