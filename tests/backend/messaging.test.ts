@@ -33,6 +33,8 @@ const realFetch = globalThis.fetch;
 let hooks: Hook[] = [];
 let requests: { call: string; apiKey: string | null; body?: Record<string, unknown> }[] = [];
 let down: { status: number; body: unknown } | null = null;
+/** A key without the right to delete webhooks. */
+let cannotDelete = false;
 let history: { events: unknown[] } = { events: [] };
 
 beforeEach(() => {
@@ -41,6 +43,7 @@ beforeEach(() => {
   process.env.SECRETS_KEY = 'a'.repeat(64);
   hooks = [];
   down = null;
+  cannotDelete = false;
   history = { events: [] };
   const mine: typeof requests = [];
   requests = mine;
@@ -77,6 +80,7 @@ beforeEach(() => {
       return new Response(null, { status: 204 });
     }
     if (method === 'DELETE') {
+      if (cannotDelete) return json({ code: 'permission_denied' }, 403);
       hooks = hooks.filter((h) => h.id !== id);
       return new Response(null, { status: 204 });
     }
@@ -164,6 +168,16 @@ describe('connecting a messaging plugin', () => {
       [...OURS, 'transactional email https://crm-456.convex.site/webhooks/brevo/email'].sort(),
     );
     expect(hooks.find((h) => h.url === `${HOOK}/email`)?.id).toBe(1);
+  });
+
+  test('a key that may not delete webhooks connects all the same, the old ones staying behind', async () => {
+    const { t, connect } = await setup();
+    const old = { id: 2, url: `${SITE}/webhooks/brevo/email`, type: 'transactional' };
+    hooks = [old];
+    cannotDelete = true;
+    await connect();
+    expect(urls()).toEqual([...OURS, `transactional email ${old.url}`].sort());
+    expect((await stored(t)).messaging?.brevo).toBeDefined();
   });
 
   test('refuses credentials the provider refuses, a field missing or too long, a second connection, a plugin not installed, and keeps nothing', async () => {

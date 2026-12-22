@@ -232,8 +232,13 @@ export const brevoMessaging: MessagingProvider = {
         events: webhook.events,
       });
     }
-    // Those registered before Brevo was a plugin point at routes this deployment no longer has.
-    await removeWebhooks(apiKey, isUnder(new URL('/webhooks/brevo', webhookUrl).href));
+    // Those registered before Brevo was a plugin point at routes this deployment no longer has: they get a 404.
+    // A key may create webhooks without the right to delete them; that must not refuse the connection.
+    try {
+      await removeWebhooks(apiKey, isUnder(new URL('/webhooks/brevo', webhookUrl).href));
+    } catch (e) {
+      console.error('[messaging] old Brevo webhooks not removed', e);
+    }
   },
 
   async disconnect({ credentials, webhookUrl }) {
