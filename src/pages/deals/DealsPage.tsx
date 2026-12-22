@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuthQuery } from '@crm/widgets';
-import { api } from '@crm/lib/backend';
 import type { DealRow, PipelineStage } from '@crm/lib/backend';
 import {
   Button,
@@ -16,12 +14,15 @@ import {
 } from '@crm/design-system';
 import { Plus, Upload } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
+import { useDealTotals } from '../../features/deals/hooks/useDealTotals';
 import { formatMoney } from '../../lib/constants';
 import { DealFormDialog } from '../../features/deals/components/DealFormDialog';
 import { DealKanban } from '../../features/deals/components/DealKanban';
 import { usePipelines } from '../../features/deals/hooks/usePipelines';
 import { useStageMove } from '../../features/deals/components/StageMoveDialog';
 import { DealsList } from '../../features/deals/components/DealsList';
+
+const NO_DEAL = { count: 0, amount: 0 };
 
 export function DealsPage() {
   usePageTitle('Transactions');
@@ -34,17 +35,15 @@ export function DealsPage() {
   const pipelineParam = searchParams.get('pipeline');
   const pipeline =
     (pipelineParam ? byId.get(pipelineParam) : undefined) ?? defaultPipeline ?? undefined;
-  const stats = useAuthQuery(
-    api.features.deals.queries.getPipelineStats,
-    pipeline ? { pipelineId: pipeline._id } : 'skip',
-  );
+  const stats = useDealTotals(pipeline ? { pipelineId: pipeline._id } : 'skip');
   const totals = useMemo(
     () =>
-      Object.fromEntries(
-        (stats?.stages ?? []).map((s) => [s.key, { count: s.count, amount: s.amount }]),
-      ),
-    [stats],
+      stats && pipeline
+        ? Object.fromEntries(pipeline.stages.map((s) => [s.key, stats.byStage[s.key] ?? NO_DEAL]))
+        : {},
+    [stats, pipeline],
   );
+  const open = stats?.byStatus.open ?? NO_DEAL;
 
   const setParam = (key: string, value: string) =>
     setSearchParams(
@@ -67,12 +66,10 @@ export function DealsPage() {
         title="Transactions"
         subtitle={
           stats
-            ? `${stats.open.count} en cours · ${formatMoney(stats.open.amount, 'EUR')} · ${stats.won.count} gagnée(s)`
-            : stats === null
-              ? 'Aucune donnée'
-              : !isLoading && !pipeline
-                ? 'Aucun pipeline'
-                : undefined
+            ? `${open.count} en cours · ${formatMoney(open.amount, 'EUR')} · ${stats.byStatus.won?.count ?? 0} gagnée(s)`
+            : !isLoading && !pipeline
+              ? 'Aucun pipeline'
+              : undefined
         }
         loading={stats === undefined && (isLoading || pipeline !== undefined)}
         actions={

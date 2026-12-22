@@ -92,6 +92,7 @@ import type * as features_consent_internal from "../features/consent/internal.js
 import type * as features_consent_mutations from "../features/consent/mutations.js";
 import type * as features_consent_queries from "../features/consent/queries.js";
 import type * as features_consent_routes from "../features/consent/routes.js";
+import type * as features_deals_internal from "../features/deals/internal.js";
 import type * as features_deals_mutations from "../features/deals/mutations.js";
 import type * as features_deals_queries from "../features/deals/queries.js";
 import type * as features_duplicates_internal from "../features/duplicates/internal.js";
@@ -127,6 +128,7 @@ import type * as features_landingPages_routes from "../features/landingPages/rou
 import type * as features_leadLists_internal from "../features/leadLists/internal.js";
 import type * as features_leadLists_mutations from "../features/leadLists/mutations.js";
 import type * as features_leadLists_queries from "../features/leadLists/queries.js";
+import type * as features_leads_internal from "../features/leads/internal.js";
 import type * as features_leads_mutations from "../features/leads/mutations.js";
 import type * as features_leads_queries from "../features/leads/queries.js";
 import type * as features_notifications_actions from "../features/notifications/actions.js";
@@ -215,6 +217,7 @@ import type * as lib_consent_choice from "../lib/consent/choice.js";
 import type * as lib_consent_token from "../lib/consent/token.js";
 import type * as lib_consent_types from "../lib/consent/types.js";
 import type * as lib_deals_aggregates from "../lib/deals/aggregates.js";
+import type * as lib_deals_listPage from "../lib/deals/listPage.js";
 import type * as lib_deals_records from "../lib/deals/records.js";
 import type * as lib_duplicates_detection from "../lib/duplicates/detection.js";
 import type * as lib_email_brand from "../lib/email/brand.js";
@@ -248,6 +251,7 @@ import type * as lib_leads_records from "../lib/leads/records.js";
 import type * as lib_leads_search from "../lib/leads/search.js";
 import type * as lib_leads_signals from "../lib/leads/signals.js";
 import type * as lib_leads_tableFilters from "../lib/leads/tableFilters.js";
+import type * as lib_leads_tablePage from "../lib/leads/tablePage.js";
 import type * as lib_leads_targets from "../lib/leads/targets.js";
 import type * as lib_notifications_access from "../lib/notifications/access.js";
 import type * as lib_notifications_audience from "../lib/notifications/audience.js";
@@ -404,6 +408,7 @@ declare const fullApi: ApiFromModules<{
   "features/consent/mutations": typeof features_consent_mutations;
   "features/consent/queries": typeof features_consent_queries;
   "features/consent/routes": typeof features_consent_routes;
+  "features/deals/internal": typeof features_deals_internal;
   "features/deals/mutations": typeof features_deals_mutations;
   "features/deals/queries": typeof features_deals_queries;
   "features/duplicates/internal": typeof features_duplicates_internal;
@@ -439,6 +444,7 @@ declare const fullApi: ApiFromModules<{
   "features/leadLists/internal": typeof features_leadLists_internal;
   "features/leadLists/mutations": typeof features_leadLists_mutations;
   "features/leadLists/queries": typeof features_leadLists_queries;
+  "features/leads/internal": typeof features_leads_internal;
   "features/leads/mutations": typeof features_leads_mutations;
   "features/leads/queries": typeof features_leads_queries;
   "features/notifications/actions": typeof features_notifications_actions;
@@ -527,6 +533,7 @@ declare const fullApi: ApiFromModules<{
   "lib/consent/token": typeof lib_consent_token;
   "lib/consent/types": typeof lib_consent_types;
   "lib/deals/aggregates": typeof lib_deals_aggregates;
+  "lib/deals/listPage": typeof lib_deals_listPage;
   "lib/deals/records": typeof lib_deals_records;
   "lib/duplicates/detection": typeof lib_duplicates_detection;
   "lib/email/brand": typeof lib_email_brand;
@@ -560,6 +567,7 @@ declare const fullApi: ApiFromModules<{
   "lib/leads/search": typeof lib_leads_search;
   "lib/leads/signals": typeof lib_leads_signals;
   "lib/leads/tableFilters": typeof lib_leads_tableFilters;
+  "lib/leads/tablePage": typeof lib_leads_tablePage;
   "lib/leads/targets": typeof lib_leads_targets;
   "lib/notifications/access": typeof lib_notifications_access;
   "lib/notifications/audience": typeof lib_notifications_audience;

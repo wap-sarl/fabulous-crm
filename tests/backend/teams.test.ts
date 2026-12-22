@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { countLiveLeadsByOwner } from '../../convex/lib/leads/aggregates';
-import { asIdentity, createTestConvex, seedEmployee } from './helpers';
+import { asIdentity, createTestConvex, seedEmployee, leadTotals } from './helpers';
 
 /** Nord has manager Marc and rep Nina, Sud has rep Sam; each rep owns a lead, one is co-owned, one unowned: Marc sees Nord's records and the pool. */
 async function setup() {
@@ -175,6 +175,24 @@ describe('visibility', () => {
     ).toBe(3);
     expect((await asMarc.query(api.features.companies.queries.countCompanies, {})).total).toBe(0);
     expect((await asAdmin.query(api.features.companies.queries.countCompanies, {})).total).toBe(0);
+  });
+
+  test('the leads page counts what it lists: co-owned leads included, filters and search applied', async () => {
+    const { asAdmin, asMarc, asSam, nina } = await setup();
+    const { countLeadsByLifecycleStage } = api.features.leads.queries;
+    // The counter answers an unfiltered page only where it is exact.
+    expect((await asAdmin.query(countLeadsByLifecycleStage, {})).exact).toBe(true);
+    expect((await asMarc.query(countLeadsByLifecycleStage, {})).exact).toBe(false);
+    for (const as of [asAdmin, asMarc, asSam]) {
+      // « Lead Pool » is a first name and a last name: only the search index knows the two together.
+      for (const filters of [{}, { ownerIds: [nina.userId] }, { search: 'Lead Pool' }]) {
+        const listed = await listIds(as, filters);
+        expect(listed.length).toBeGreaterThan(0);
+        const { total, byStage } = await leadTotals(as, filters);
+        expect(total).toBe(listed.length);
+        expect(byStage.lead).toBe(listed.length);
+      }
+    }
   });
 
   test('a manager cannot touch records outside the perimeter, can claim the pool', async () => {

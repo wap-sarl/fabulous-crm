@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuthPaginatedQuery, useAuthQuery } from '@crm/widgets';
+import { useAuthPaginatedQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type { CompanyAdvancedFilter, CompanyStandardField } from '@crm/lib/backend';
 import {
@@ -16,6 +16,8 @@ import {
   TableRow,
 } from '@crm/design-system';
 import { Building2, ChevronRight, Plus, Search, Upload } from 'lucide-react';
+import { useCompanyCount } from '../../features/companies/hooks/useCompanyCount';
+import { totalText } from '../../lib/hooks/useTotals';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { countryName } from '../../lib/countries';
 import { CompanyFormDialog } from '../../features/companies/components/CompanyFormDialog';
@@ -80,7 +82,7 @@ export function CompaniesPage() {
     { search: search || undefined, advancedFilter },
     { initialNumItems: PAGE_SIZE },
   );
-  const counts = useAuthQuery(api.features.companies.queries.countCompanies, {});
+  const counts = useCompanyCount({ search: search || undefined, advancedFilter });
   const isLoading = status === 'LoadingFirstPage';
   const colSpan = 6 + visibleCols.length;
 
@@ -89,7 +91,7 @@ export function CompaniesPage() {
       <PageHeader
         className="px-5 sm:px-7"
         title="Entreprises"
-        subtitle={counts ? `${counts.total} entreprise(s)` : undefined}
+        subtitle={counts ? `${totalText(counts)} entreprise(s)` : undefined}
         loading={counts === undefined}
         actions={
           <div className="flex gap-2">

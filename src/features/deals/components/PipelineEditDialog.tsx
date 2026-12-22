@@ -41,17 +41,16 @@ import { PipelineGraphEditor } from './PipelineGraphEditor';
 import { DEAL_ERROR_MESSAGES, dealErrorMessage } from '../lib/errors';
 import { keyFromLabel } from '@crm/lib/keys';
 
-type StageStats = { key: string; count: number }[];
-
 /** Full-screen editor: pipeline info and stages on the left, the transition graph on the right. */
 export function PipelineEditDialog({
   pipeline,
-  stageStats,
+  countOf,
   open,
   onOpenChange,
 }: {
   pipeline: Doc<'pipelines'>;
-  stageStats: StageStats;
+  /** How many deals a stage holds. */
+  countOf: (stageKey: string) => number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -67,7 +66,6 @@ export function PipelineEditDialog({
   const [newTagLabel, setNewTagLabel] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const countOf = (key: string) => stageStats.find((s) => s.key === key)?.count ?? 0;
   const openCount = stages.filter((s) => s.kind === 'open').length;
 
   useEffect(() => {

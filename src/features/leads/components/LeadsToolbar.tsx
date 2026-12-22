@@ -7,7 +7,7 @@ import { useLifecycleConfig } from '../hooks/useLifecycleConfig';
 interface LeadsToolbarProps {
   filters: LeadFilters;
   setParam: (key: string, value: string | string[] | boolean | undefined) => void;
-  /** Global live lead counts per status key + 'all', for the segmented chips. */
+  /** Lead counts per status key + 'all' under the other filters, for the segmented chips. */
   statusCounts?: { all: number; byStage: Record<string, number> };
 }
 

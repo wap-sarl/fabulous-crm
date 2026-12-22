@@ -67,9 +67,16 @@ function queriesRunOutsideActions(source: string): string[] {
 const PAST_THE_RULES: Record<string, string> = {
   'internal.features.leadLists.internal.dynamicListLimits':
     'the cap of dynamic lists is the deployment’s: it counts the lists the caller cannot see, and returns two numbers',
+  'internal.features.leads.internal.stageHoldsLeads':
+    'a stage is not removed under a lead its editor cannot see; it returns yes or no',
+  'internal.features.deals.internal.holdsDeals':
+    'a pipeline or a stage is not removed under a deal its editor cannot see; it returns yes or no',
 };
 
 const CORE_QUERIES_RUN = [
+  'features/config/mutations.ts -> internal.features.leads.internal.stageHoldsLeads',
+  'features/deals/mutations.ts -> internal.features.deals.internal.holdsDeals',
+  'features/deals/mutations.ts -> internal.features.deals.internal.holdsDeals',
   'features/leadLists/mutations.ts -> internal.features.leadLists.internal.dynamicListLimits',
   'features/leadLists/queries.ts -> internal.features.leadLists.internal.dynamicListLimits',
 ];

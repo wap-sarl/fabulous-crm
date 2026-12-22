@@ -23,6 +23,7 @@ import {
   toast,
 } from '@crm/design-system';
 import { Plus, Trash2 } from 'lucide-react';
+import { useLeadCounts } from '../../features/leads/hooks/useLeadCounts';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { errorLabel } from '@crm/lib/errors';
 
@@ -42,7 +43,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 export function LifecyclePage() {
   usePageTitle('Statuts');
   const config = useAuthQuery(api.features.config.queries.getLifecycleConfig, {});
-  const counts = useAuthQuery(api.features.leads.queries.countLeadsByLifecycleStage, {});
+  const counts = useLeadCounts({});
   const updateLifecycleConfig = useAuthMutation(
     api.features.config.mutations.updateLifecycleConfig,
   );
@@ -68,10 +69,9 @@ export function LifecyclePage() {
     setPromotionScore(String(config.scorePromotion?.minScore ?? 50));
   }, [config, dirty]);
 
-  const total = useMemo(
-    () => (counts ? Object.values(counts.byStage).reduce((a, b) => a + b, 0) + counts.unset : 0),
-    [counts],
-  );
+  const unset = counts
+    ? counts.total - Object.values(counts.byStage).reduce((a, b) => a + b, 0)
+    : 0;
   const maxCount = useMemo(
     () => (counts ? Math.max(1, ...Object.values(counts.byStage)) : 1),
     [counts],
@@ -166,8 +166,8 @@ export function LifecyclePage() {
         <Card className="p-5">
           <h2 className="mb-1 text-[15px] font-bold text-ink">Répartition des leads</h2>
           <p className="mb-4 text-sm text-faint">
-            {counts ? `${total} lead(s) actif(s)` : 'Chargement…'}
-            {counts && counts.unset > 0 ? ` · ${counts.unset} sans statut` : ''}
+            {counts ? `${counts.total} lead(s) actif(s)` : 'Chargement…'}
+            {unset > 0 ? ` · ${unset} sans statut` : ''}
           </p>
           <ul className="flex flex-col gap-2" data-testid="lifecycle-funnel">
             {stages.map((stage) => {

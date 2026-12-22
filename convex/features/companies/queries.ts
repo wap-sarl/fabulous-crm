@@ -1,6 +1,7 @@
-import type { Infer } from 'convex/values';
+import type { Infer, ObjectType } from 'convex/values';
+import type { QueryCtx } from '../../_generated/server';
 import { auditLogValidator } from '../../_lib/validators/auditLogs';
-import { paginationResultValidator } from 'convex/server';
+import { type PaginationOptions, paginationResultValidator } from 'convex/server';
 import { docOf } from '../../lib/shared/docs';
 import { v } from 'convex/values';
 import { paginationOptsValidator } from 'convex/server';
@@ -55,54 +56,86 @@ export function getCompanyFieldValue(
   }
 }
 
-/** Soft-deleted rows and rows outside the advanced filter are dropped per page, so a page may run short of the requested size. */
+const companyFilterArgs = {
+  search: v.optional(v.string()),
+  advancedFilter: v.optional(companyAdvancedFilterValidator),
+};
+
+/** One page of the companies table, the filters applied: what it lists and what its count counts. Rows are dropped per page, so a page may run short of the requested size. */
+async function filteredCompaniesPage(
+  ctx: QueryCtx,
+  args: ObjectType<typeof companyFilterArgs> & { paginationOpts: PaginationOptions },
+) {
+  const term = args.search ? normalizeSearchText(args.search) : '';
+  const cursor = term
+    ? ctx.db
+        .query('companies')
+        .withSearchIndex('by_searchText', (q) => q.search('searchText', term))
+    : ctx.db.query('companies').withIndex('by_name').order('asc');
+  const result = await cursor.paginate(args.paginationOpts);
+  const filter = args.advancedFilter;
+  return {
+    ...result,
+    page: result.page.filter(
+      (company) =>
+        isNotDeleted(company) &&
+        (!filter || evalFilter((field) => getCompanyFieldValue(company, field), filter)),
+    ),
+  };
+}
+
 export const listCompaniesPaginated = employeeQuery({
-  args: {
-    paginationOpts: paginationOptsValidator,
-    search: v.optional(v.string()),
-    advancedFilter: v.optional(companyAdvancedFilterValidator),
-  },
+  args: { paginationOpts: paginationOptsValidator, ...companyFilterArgs },
   returns: paginationResultValidator(
     v.object({ ...docOf('companies').fields, contactCount: v.number() }),
   ),
   handler: async (ctx, args) => {
-    const term = args.search ? normalizeSearchText(args.search) : '';
-    const result = term
-      ? await ctx.db
-          .query('companies')
-          .withSearchIndex('by_searchText', (q) => q.search('searchText', term))
-          .paginate(args.paginationOpts)
-      : await ctx.db
-          .query('companies')
-          .withIndex('by_name')
-          .order('asc')
-          .paginate(args.paginationOpts);
-    const page = [];
-    for (const company of result.page) {
-      if (!isNotDeleted(company)) continue;
-      if (
-        args.advancedFilter &&
-        !evalFilter((field) => getCompanyFieldValue(company, field), args.advancedFilter)
-      ) {
-        continue;
-      }
-      page.push(await withContactCount(ctx, company));
-    }
-    return { ...result, page };
+    const result = await filteredCompaniesPage(ctx, args);
+    return {
+      ...result,
+      page: await Promise.all(result.page.map((company) => withContactCount(ctx, company))),
+    };
+  },
+});
+
+// Convex reads at most 1024 results of a search.
+const COUNT_PAGE = 1000;
+
+/** The companies a filter lists, counted: one tally per page. Without a filter, `countCompanies` knows without reading them. */
+export const countCompaniesPaginated = employeeQuery({
+  args: { paginationOpts: paginationOptsValidator, ...companyFilterArgs },
+  returns: paginationResultValidator(
+    v.object({
+      total: v.number(),
+      // What the page cost, for the caller to stop at its limit.
+      scanned: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const numItems = Math.min(args.paginationOpts.numItems, COUNT_PAGE);
+    const result = await filteredCompaniesPage(ctx, {
+      ...args,
+      paginationOpts: { ...args.paginationOpts, numItems },
+    });
+    return { ...result, page: [{ total: result.page.length, scanned: numItems }] };
   },
 });
 
 /** Live company count for the list header. */
 export const countCompanies = employeeQuery({
   args: {},
-  returns: v.object({ total: v.number() }),
+  returns: v.object({
+    total: v.number(),
+    // False for a role that does not see every company: a co-owned one is counted under its primary owner only.
+    exact: v.boolean(),
+  }),
   handler: async (ctx) => {
     const namespaces = ownerNamespaces(ctx.visibility, 'companies');
-    if (namespaces === 'all') return { total: await countLiveCompanies(ctx) };
-    if (namespaces === 'none') return { total: 0 };
+    if (namespaces === 'all') return { total: await countLiveCompanies(ctx), exact: true };
+    if (namespaces === 'none') return { total: 0, exact: true };
     let total = 0;
     for (const owner of namespaces) total += await countLiveCompaniesByOwner(ctx, owner);
-    return { total };
+    return { total, exact: false };
   },
 });
 
