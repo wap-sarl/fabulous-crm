@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@crm/design-system';
-import type { CampaignChannel, Id } from '@crm/lib/backend';
+import { type CampaignChannel, type Id, SMS_STOP_LINE } from '@crm/lib/backend';
 import { useMatchingLeadCount } from '../../leads/hooks/useMatchingLeadCount';
 import { useSubscriptionTypes } from '../hooks/useSubscriptionTypes';
 
@@ -74,8 +74,10 @@ export function SubscriptionTypePicker({
         {value
           ? 'Seuls les contacts inscrits à cet abonnement'
           : `Seuls les contacts ayant consenti au canal ${channel === 'sms' ? 'SMS' : 'e-mail'}`}{' '}
-        reçoivent la campagne, quel que soit le filtre ; le lien de désinscription mène au centre de
-        préférences.
+        reçoivent la campagne, quel que soit le filtre.{' '}
+        {channel === 'sms'
+          ? `Pour se désinscrire, les destinataires suivent la consigne « ${SMS_STOP_LINE} » du SMS.`
+          : 'Le lien de désinscription mène au centre de préférences.'}
       </HelperText>
     </div>
   );
