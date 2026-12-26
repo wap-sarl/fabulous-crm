@@ -312,6 +312,7 @@ describe('lead scoring', () => {
     const campaignId = await as.mutation(api.features.campaigns.mutations.createCampaign, {
       name: 'Newsletter',
       channel: 'email',
+      messageType: 'transactional',
       filter: {},
       subject: 'Bonjour',
       htmlBody: '<p>x</p>',

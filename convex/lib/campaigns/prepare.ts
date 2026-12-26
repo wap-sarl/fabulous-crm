@@ -14,7 +14,7 @@ import { smsRecipientOf } from '../sms/recipient';
 import { buildSendParams } from './params';
 import { scheduleDrain } from './drain';
 import { loadSendAt } from './sendTime';
-import { campaignAudiencePage } from './sample';
+import { campaignAudiencePage, requiredConsent } from './sample';
 import { assignVariant } from './variants';
 
 // Each recipient writes one campaignSends row plus one campaignLinkTokens row per tracked link: 200 leads stay far below Convex's 8,192 writes per transaction.
@@ -64,6 +64,7 @@ export async function prepareBatch(
     {
       cursor: args.cursor ?? null,
       batchSize: args.batchSize ?? (campaign.sendTimeOptimized ? PREP_BATCH_OPTIMIZED : PREP_BATCH),
+      consentChannel: requiredConsent(campaign),
       subscriptionTypeId: campaign.subscriptionTypeId,
       excludeCampaignIds: campaign.excludeCampaignIds,
     },

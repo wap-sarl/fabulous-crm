@@ -146,6 +146,7 @@ describe('extension seam', () => {
         as.mutation(api.features.campaigns.mutations.createCampaign, {
           name: 'Newsletter',
           channel: 'email',
+          messageType: 'transactional',
           filter: {},
           subject: 'Bonjour',
           htmlBody: '<p>Contenu</p>',

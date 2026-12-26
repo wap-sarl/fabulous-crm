@@ -47,6 +47,7 @@ const insertCampaign = (w: World, overrides: Partial<Doc<'campaigns'>> = {}) =>
       channel: 'email',
       subject: 'Bonjour',
       htmlBody: '<p>Bonjour</p>',
+      messageType: 'transactional',
       status: 'preparing',
       totalCount: 0,
       sentCount: 0,
@@ -203,6 +204,7 @@ describe('the counters of a campaign', () => {
     const campaignId = await w.as.mutation(api.features.campaigns.mutations.createCampaign, {
       name: 'Relance',
       channel: 'email',
+      messageType: 'transactional',
       filter: {},
       subject: 'Bonjour',
       htmlBody: '<p>Bonjour</p>',

@@ -44,6 +44,7 @@ async function seedEmailSend(
   const campaignId = await as.mutation(api.features.campaigns.mutations.createCampaign, {
     name: 'Webhook email',
     channel: 'email',
+    messageType: 'transactional',
     filter: {},
     subject: 'Test',
     htmlBody: '<p>x</p>',

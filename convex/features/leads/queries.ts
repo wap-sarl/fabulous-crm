@@ -1,5 +1,6 @@
 import { paginationResultValidator } from 'convex/server';
 import { docOf } from '../../lib/shared/docs';
+import { campaignChannelValidator } from '../../_lib/validators/crm';
 import { lifecycleChangeSourceValidator } from '../../_lib/validators/lifecycle';
 import { v } from 'convex/values';
 import { campaignAudiencePage } from '../../lib/campaigns/sample';
@@ -303,6 +304,8 @@ export const matchingLeadsPage = employeeQuery({
   args: {
     ...leadFilterArgs,
     cursor: v.union(v.string(), v.null()),
+    // Only the contacts who consented to this channel: the count of a marketing campaign.
+    consentChannel: v.optional(campaignChannelValidator),
     subscriptionTypeId: v.optional(v.id('subscriptionTypes')),
     // Contacts with a send in these campaigns are no match: the count of a campaign that excludes them.
     excludeCampaignIds: v.optional(v.array(v.id('campaigns'))),
@@ -313,10 +316,14 @@ export const matchingLeadsPage = employeeQuery({
     withPhone: v.number(),
     cursor: v.union(v.string(), v.null()),
   }),
-  handler: async (ctx, { cursor, excludeCampaignIds, subscriptionTypeId, ...filters }) => {
+  handler: async (
+    ctx,
+    { cursor, consentChannel, excludeCampaignIds, subscriptionTypeId, ...filters },
+  ) => {
     const page = await campaignAudiencePage(ctx, filters, {
       cursor,
       batchSize: MATCHING_PAGE,
+      consentChannel,
       subscriptionTypeId,
       excludeCampaignIds,
     });
