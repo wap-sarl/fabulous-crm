@@ -1,10 +1,11 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { useAuthQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type { Id } from '@crm/lib/backend';
-import { Card, Spinner } from '@crm/design-system';
+import { Card, cn, ConfirmDialog, Spinner } from '@crm/design-system';
 import { ArrowRight } from 'lucide-react';
 import { useLifecycleConfig } from '../hooks/useLifecycleConfig';
+import { useSaveLead } from '../hooks/useSaveLead';
 import { LIFECYCLE_SOURCE_LABEL } from '../lib/lifecycle';
 import { dateTimeFormat } from '@crm/lib/format';
 
@@ -30,6 +31,19 @@ export const LeadLifecycleCard = memo(function LeadLifecycleCard({
   const lifecycle = useLifecycleConfig();
   const history = useAuthQuery(api.features.leads.queries.listLifecycleHistory, { leadId });
   const currentIndex = lifecycle.indexOf(currentStage);
+  const save = useSaveLead(leadId);
+  const [saving, setSaving] = useState(false);
+  /** The stage awaiting a confirmation: asked only where the change cannot be undone. */
+  const [confirming, setConfirming] = useState<string | null>(null);
+
+  const setStage = async (stage: string) => {
+    setSaving(true);
+    await save({ lifecycleStage: stage });
+    setSaving(false);
+    setConfirming(null);
+  };
+  const pick = (stage: string) =>
+    lifecycle.allowRegression ? void setStage(stage) : setConfirming(stage);
 
   return (
     <Card className="p-5" data-testid="lead-lifecycle-card">
@@ -39,19 +53,31 @@ export const LeadLifecycleCard = memo(function LeadLifecycleCard({
         {lifecycle.stages.map((stage, index) => {
           const reached = currentIndex >= 0 && index <= currentIndex;
           const current = index === currentIndex;
+          const blocked = !lifecycle.allowRegression && index < currentIndex;
           return (
-            <li
-              key={stage.key}
-              className={
-                current
-                  ? 'rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground'
-                  : reached
-                    ? 'rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary'
-                    : 'rounded-md bg-muted px-2 py-1 text-xs font-medium text-faint'
-              }
-              aria-current={current ? 'step' : undefined}
-            >
-              {stage.label}
+            <li key={stage.key} aria-current={current ? 'step' : undefined}>
+              <button
+                type="button"
+                disabled={current || blocked || saving || lifecycle.isLoading}
+                title={
+                  current
+                    ? undefined
+                    : blocked
+                      ? 'Le retour à un statut antérieur est désactivé (Paramètres → Statuts).'
+                      : `Passer à « ${stage.label} »`
+                }
+                onClick={() => pick(stage.key)}
+                className={cn(
+                  'rounded-md px-2 py-1 text-xs outline-none transition-[filter,background-color] enabled:cursor-pointer enabled:hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-primary/25',
+                  current
+                    ? 'bg-primary font-semibold text-primary-foreground'
+                    : reached
+                      ? 'bg-primary/10 font-medium text-primary'
+                      : 'bg-muted font-medium text-faint',
+                )}
+              >
+                {stage.label}
+              </button>
             </li>
           );
         })}
@@ -95,6 +121,14 @@ export const LeadLifecycleCard = memo(function LeadLifecycleCard({
           })}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title={`Passer à « ${lifecycle.labelOf(confirming)} » ?`}
+        description="Le retour à un statut antérieur est désactivé : ce changement ne pourra pas être annulé."
+        onConfirm={() => (confirming ? setStage(confirming) : undefined)}
+      />
     </Card>
   );
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '@crm/lib/backend';
 import type { Id } from '@crm/lib/backend';
 import { useAuthQuery } from '@crm/widgets';
@@ -16,13 +16,12 @@ import {
 } from '@crm/design-system';
 import { Link2, Milestone, Pencil, Phone } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
-import { formatAddress } from '../../lib/addresses';
 import { CONSENT_CHANNEL_LABEL, CONSENT_SOURCE_LABEL } from '../../lib/constants';
 import { LeadConsentDialog } from '../../features/subscriptions/components/LeadConsentDialog';
 import { LeadSubscriptions } from '../../features/subscriptions/components/LeadSubscriptions';
-import { LeadFormDialog } from '../../features/leads/components/LeadFormDialog';
+import { LeadCommentCard } from '../../features/leads/components/LeadCommentCard';
+import { LeadDetailsCard } from '../../features/leads/components/LeadDetailsCard';
 import { LeadNotes } from '../../features/leads/components/LeadNotes';
-import { usePropertyDefinitions } from '../../features/properties/hooks/usePropertyDefinitions';
 import { useLifecycleConfig } from '../../features/leads/hooks/useLifecycleConfig';
 import { LeadLifecycleCard } from '../../features/leads/components/LeadLifecycleCard';
 import { LeadScoreBadge } from '../../features/leads/components/LeadScoreBadge';
@@ -35,11 +34,7 @@ import { DialButton } from '../../features/telephony/components/DialButton';
 import { ContactMessageButtons } from '../../features/messaging/components/ContactMessageButtons';
 import { LeadTimeline } from '../../features/timeline/components/LeadTimeline';
 import { EntityAttachmentsCard } from '../../features/attachments/components/EntityAttachmentsCard';
-import {
-  formatPropertyValue,
-  hasPropertyValue,
-} from '../../features/properties/lib/customProperties';
-import { dateFormat, dateTimeFormat } from '@crm/lib/format';
+import { dateTimeFormat } from '@crm/lib/format';
 
 export function LeadDetailPage() {
   usePageTitle('Lead');
@@ -50,10 +45,8 @@ export function LeadDetailPage() {
     leadId ? { leadId: leadId as Id<'leads'> } : 'skip',
   );
 
-  const [editOpen, setEditOpen] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
-  const propertyDefinitions = usePropertyDefinitions('lead');
   const lifecycle = useLifecycleConfig();
 
   if (data === undefined) {
@@ -109,10 +102,6 @@ export function LeadDetailPage() {
               <Phone className="h-4 w-4" />
               Consigner un appel
             </Button>
-            <Button variant="outline" onClick={() => setEditOpen(true)}>
-              <Pencil className="h-4 w-4" />
-              Modifier
-            </Button>
           </>
         }
       />
@@ -120,52 +109,10 @@ export function LeadDetailPage() {
       <div className="mx-auto grid w-full max-w-[1180px] grid-cols-1 gap-5 px-5 py-5 sm:px-7 lg:grid-cols-[minmax(0,1fr)_400px]">
         {/* Main column */}
         <div className="flex flex-col gap-5">
-          <Card className="p-5">
-            <h2 className="mb-2 text-[15px] font-bold text-ink">Détails</h2>
-            <KeyValueList>
-              <KeyValueRow label="Entreprise">
-                {company ? (
-                  <Link
-                    to={`/companies/${company._id}`}
-                    className="text-link"
-                    data-testid="lead-company-link"
-                  >
-                    {company.name}
-                  </Link>
-                ) : (
-                  '—'
-                )}
-              </KeyValueRow>
-              <KeyValueRow label="Propriétaires">{ownerNames.join(', ') || '—'}</KeyValueRow>
-              <KeyValueRow label="E-mail">{lead.email ?? '—'}</KeyValueRow>
-              <KeyValueRow label="Téléphone" mono>
-                {lead.phone ?? '—'}
-              </KeyValueRow>
-              <KeyValueRow label="Adresse">
-                {lead.address ? formatAddress(lead.address) : '—'}
-              </KeyValueRow>
-              <KeyValueRow label="Créé le" mono>
-                {dateFormat.format(lead._creationTime)}
-              </KeyValueRow>
-              <KeyValueRow label="Signalé">{lead.isRedFlagged ? 'Oui' : 'Non'}</KeyValueRow>
-              {propertyDefinitions
-                .filter((def) => hasPropertyValue(lead.customProperties?.[def._id]))
-                .map((def) => (
-                  <KeyValueRow key={def._id} label={def.label}>
-                    {formatPropertyValue(def, lead.customProperties?.[def._id])}
-                  </KeyValueRow>
-                ))}
-            </KeyValueList>
-          </Card>
+          {/* Keyed on the lead: an edit under way never follows to another one. */}
+          <LeadDetailsCard key={lead._id} lead={lead} ownerNames={ownerNames} company={company} />
 
-          {lead.comment && (
-            <Card className="p-5">
-              <h2 className="mb-2 text-[15px] font-bold text-ink">Commentaire</h2>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-body">
-                {lead.comment}
-              </p>
-            </Card>
-          )}
+          <LeadCommentCard key={`comment-${lead._id}`} leadId={lead._id} comment={lead.comment} />
 
           <LeadTimeline leadId={lead._id} />
         </div>
@@ -234,11 +181,6 @@ export function LeadDetailPage() {
 
       <LogCallDialog open={callOpen} onOpenChange={setCallOpen} links={{ leadId: lead._id }} />
       {consentOpen && <LeadConsentDialog lead={lead} onClose={() => setConsentOpen(false)} />}
-      <LeadFormDialog
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        lead={{ ...lead, companyName: company?.name ?? null }}
-      />
     </div>
   );
 }

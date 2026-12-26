@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { EMAIL_ERROR_MESSAGES } from '@crm/lib/types';
 import type { Id, PropertyValue } from '@crm/lib/backend';
-import { DEFAULT_COUNTRY } from '@crm/lib/backend';
+import { DEFAULT_COUNTRY, validateAddress } from '@crm/lib/backend';
 import type { AddressValue } from '@crm/design-system';
 import type { LeadRow } from '../types';
 
@@ -21,13 +21,39 @@ export interface FormState {
   customProperties: Record<string, PropertyValue>;
 }
 
-const EMPTY_ADDRESS: AddressValue = {
+export const EMPTY_ADDRESS: AddressValue = {
   country: DEFAULT_COUNTRY,
   streetNumber: '',
   street: '',
   postalCode: '',
   city: '',
 };
+
+/** The address as it is stored: trimmed, or undefined when nothing but the country is filled in. */
+export function addressPayload(a: AddressValue) {
+  if (!(a.street || a.postalCode || a.city || a.region)) return undefined;
+  return {
+    country: a.country,
+    streetNumber: a.streetNumber.trim(),
+    street: a.street.trim(),
+    line2: a.line2?.trim() || undefined,
+    postalCode: a.postalCode.trim(),
+    city: a.city.trim(),
+    region: a.region || undefined,
+  };
+}
+
+/** What is wrong with an address about to be stored; an empty one is fine. */
+export function addressError(a: AddressValue): string | null {
+  const address = addressPayload(a);
+  return address ? validateAddress(address) : null;
+}
+
+/** What is wrong with one required field, in the words of the whole form. */
+export function identityError(field: RequiredField, value: string): string | null {
+  const result = identitySchema.shape[field].safeParse(value);
+  return result.success ? null : (result.error.issues[0]?.message ?? null);
+}
 
 export function emptyForm(): FormState {
   return {
@@ -45,6 +71,19 @@ export function emptyForm(): FormState {
   };
 }
 
+/** A stored address as the address fields edit it. */
+export function addressValue(address: LeadRow['address']): AddressValue {
+  return {
+    country: address?.country ?? DEFAULT_COUNTRY,
+    streetNumber: address?.streetNumber ?? '',
+    street: address?.street ?? '',
+    line2: address?.line2,
+    postalCode: address?.postalCode ?? '',
+    city: address?.city ?? '',
+    region: address?.region,
+  };
+}
+
 export function fromLead(lead: LeadRow): FormState {
   return {
     firstName: lead.firstName,
@@ -56,15 +95,7 @@ export function fromLead(lead: LeadRow): FormState {
     ownerIds: lead.ownerIds,
     isRedFlagged: lead.isRedFlagged,
     comment: lead.comment ?? '',
-    address: {
-      country: lead.address?.country ?? DEFAULT_COUNTRY,
-      streetNumber: lead.address?.streetNumber ?? '',
-      street: lead.address?.street ?? '',
-      line2: lead.address?.line2,
-      postalCode: lead.address?.postalCode ?? '',
-      city: lead.address?.city ?? '',
-      region: lead.address?.region,
-    },
+    address: addressValue(lead.address),
     customProperties: { ...(lead.customProperties ?? {}) },
   };
 }

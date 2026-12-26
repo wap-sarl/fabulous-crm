@@ -34,6 +34,8 @@ interface MultiSelectProps {
   className?: string;
   popoverWidth?: string;
   modal?: boolean;
+  /** Open the list as soon as the field is shown. */
+  defaultOpen?: boolean;
 }
 
 function MultiSelect({
@@ -49,8 +51,9 @@ function MultiSelect({
   className,
   popoverWidth = 'w-[300px]',
   modal = false,
+  defaultOpen = false,
 }: MultiSelectProps) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(defaultOpen);
   const [searchValue, setSearchValue] = React.useState('');
 
   const selectedItems = items.filter((item) => value.includes(item.value));

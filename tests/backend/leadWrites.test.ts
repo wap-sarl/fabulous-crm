@@ -122,6 +122,82 @@ describe('lead writes', () => {
     ).rejects.toThrow('invalid_address');
   });
 
+  test('one field saved alone leaves the others, and null clears it with a trace, once', async () => {
+    const { t, as, leadId } = await setup();
+    const address = {
+      country: 'FR',
+      streetNumber: '1',
+      street: 'rue de la Paix',
+      postalCode: '75002',
+      city: 'Paris',
+    };
+    await as.mutation(leads.updateLead, {
+      leadId,
+      phone: '+33612345678',
+      address,
+      comment: 'À rappeler',
+    });
+    await as.mutation(leads.updateLead, { leadId, lastName: 'Durand' });
+    expect(await row(t, leadId)).toMatchObject({
+      firstName: 'Jean',
+      lastName: 'Durand',
+      phone: '+33612345678',
+      address,
+      comment: 'À rappeler',
+    });
+
+    const clear = { leadId, phone: null, address: null, comment: null };
+    await as.mutation(leads.updateLead, clear);
+    // Already empty: nothing changes, nothing is traced.
+    await as.mutation(leads.updateLead, clear);
+    const cleared = await row(t, leadId);
+    expect(cleared?.phone).toBeUndefined();
+    expect(cleared?.address).toBeUndefined();
+    expect(cleared?.comment).toBeUndefined();
+    expect(cleared?.dedupe?.phone).toBeUndefined();
+    const updates = (await auditsOf(t, leadId)).filter((a) => a.action === 'update');
+    expect(updates).toHaveLength(3);
+    expect(updates[2].metadata).toEqual({
+      changes: {
+        phone: { old: '+33612345678', new: null },
+        address: { old: address, new: null },
+        comment: { old: 'À rappeler', new: null },
+      },
+    });
+  });
+
+  test('a custom property saved alone keeps the others, the computed one included', async () => {
+    const { t, as, leadId } = await setup();
+    const define = (label: string, type: 'text' | 'number' | 'email') =>
+      as.mutation(api.features.properties.mutations.createDefinition, {
+        entityType: 'lead',
+        label,
+        type,
+        showInTable: false,
+      });
+    const source = await define('Source', 'text');
+    const size = await define('Effectif', 'number');
+    const total = await define('Total', 'number');
+    const mail = await define('E-mail pro', 'email');
+    await t.run(async (ctx) => {
+      await ctx.db.patch(total, { computed: true });
+      await ctx.db.patch(leadId, { customProperties: { [total]: 7 } });
+    });
+
+    const patch = (customPropertyPatch: Record<string, string | number | null>) =>
+      as.mutation(leads.updateLead, { leadId, customPropertyPatch });
+    await patch({ [source]: 'salon' });
+    await patch({ [size]: 12 });
+    expect((await row(t, leadId))?.customProperties).toEqual({
+      [total]: 7,
+      [source]: 'salon',
+      [size]: 12,
+    });
+    await patch({ [source]: null, [total]: null, unknown: 'x' });
+    expect((await row(t, leadId))?.customProperties).toEqual({ [total]: 7, [size]: 12 });
+    await expect(patch({ [mail]: 'pas un e-mail' })).rejects.toThrow('invalid_property_value');
+  });
+
   test('a contact created by hand enrolls in the workflows that wait for one', async () => {
     const { t, as, emp } = await setup();
     const workflowId = await t.run((ctx) =>

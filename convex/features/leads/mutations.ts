@@ -9,11 +9,15 @@ import {
   computeChanges,
   logAudit,
 } from '../../lib/audit/log';
-import { filterUndefined, isNotDeleted } from '../../lib/shared/db';
+import { isNotDeleted, patchOf } from '../../lib/shared/db';
 import { editNote, liveNote } from '../../lib/leads/notes';
 import { stampLeadSignal } from '../../lib/leads/signals';
 import { addressValidator, propertyValueValidator } from '../../schema';
-import { loadPropertyDefsById, sanitizeCustomProperties } from '../../lib/properties/definitions';
+import {
+  loadPropertyDefsById,
+  patchCustomProperties,
+  sanitizeCustomProperties,
+} from '../../lib/properties/definitions';
 import {
   assertLifecycleTransition,
   insertLifecycleHistory,
@@ -107,40 +111,59 @@ export const updateLead = employeeMutation({
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     email: v.optional(v.string()),
-    phone: v.optional(v.string()),
-    address: v.optional(addressValidator),
-    comment: v.optional(v.string()),
+    // `null` clears the field, an absent one is left as it is.
+    phone: v.optional(v.union(v.string(), v.null())),
+    address: v.optional(v.union(addressValidator, v.null())),
+    comment: v.optional(v.union(v.string(), v.null())),
     ownerIds: v.optional(v.array(v.id('users'))),
     isRedFlagged: v.optional(v.boolean()),
     // A blocked regression fails the whole update with `lifecycle_regression_blocked`.
     lifecycleStage: v.optional(v.string()),
     companyId: v.optional(v.union(v.id('companies'), v.null())),
+    // The whole record; `customPropertyPatch` changes the keys it names and keeps the others.
     customProperties: v.optional(v.record(v.string(), propertyValueValidator)),
+    customPropertyPatch: v.optional(
+      v.record(v.string(), v.union(propertyValueValidator, v.null())),
+    ),
   },
   returns: v.id('leads'),
   handler: async (ctx, args) => {
     // Marketing consent is not an accepted field: it is changed with its proof through `updateLeadConsent` (features/consent).
-    const { leadId, email, customProperties, lifecycleStage, companyId, ...rest } = args;
+    const {
+      leadId,
+      email,
+      customProperties,
+      customPropertyPatch,
+      lifecycleStage,
+      companyId,
+      ...rest
+    } = args;
     const lead = await ctx.db.get(leadId);
     if (!lead || lead.deletedAt != null) {
       throw refusal('lead_not_found');
     }
 
     const updates: Record<string, unknown> = { ...rest };
-    requireValidAddress(rest.address);
+    requireValidAddress(rest.address ?? undefined);
     if (email !== undefined) {
       updates.email = normalizeEmail(email);
     }
     // The company only changes on an explicit pick: a new business email never attaches one by itself.
     if (companyId !== undefined) {
       if (companyId) await requireCompany(ctx, companyId);
-      // filterUndefined keeps null; patching null clears the field below.
       updates.companyId = companyId;
     }
     if (customProperties !== undefined) {
       updates.customProperties = sanitizeCustomProperties(
         await loadPropertyDefsById(ctx, 'lead'),
         customProperties,
+      );
+    }
+    if (customPropertyPatch !== undefined) {
+      updates.customProperties = patchCustomProperties(
+        await loadPropertyDefsById(ctx, 'lead'),
+        (updates.customProperties as typeof customProperties) ?? lead.customProperties,
+        customPropertyPatch,
       );
     }
     let lifecycleChange: { from: string | undefined; to: string } | undefined;
@@ -153,14 +176,9 @@ export const updateLead = employeeMutation({
       }
     }
 
-    const filtered = filterUndefined(updates);
-    const changes = computeChanges(lead, filtered);
-    await ctx.db.patch(leadId, {
-      ...filtered,
-      // `companyId: null` (detach) must reach the patch as undefined to remove the field.
-      ...(filtered.companyId === null ? { companyId: undefined } : {}),
-      ...updateAuditFields(ctx.userId),
-    });
+    const { updates: real, patch } = patchOf(lead, updates);
+    const changes = computeChanges(lead, real);
+    await ctx.db.patch(leadId, { ...patch, ...updateAuditFields(ctx.userId) });
     if (changes) {
       await logAudit({
         ctx,
@@ -179,7 +197,7 @@ export const updateLead = employeeMutation({
     }
 
     if (changes) {
-      const changedFields = diffLeadFilterFields(lead, filtered);
+      const changedFields = diffLeadFilterFields(lead, patch);
       if (changedFields.length > 0) {
         await dispatchWorkflowTrigger(ctx, leadId, {
           type: 'lead_property_changed',

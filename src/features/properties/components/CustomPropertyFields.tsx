@@ -1,8 +1,6 @@
-import { useCallback } from 'react';
-import { HelperText, Label, type RppsVerificationResult } from '@crm/design-system';
-import { api } from '@crm/lib/backend';
+import { HelperText, Label } from '@crm/design-system';
 import type { PropertyValue } from '@crm/lib/backend';
-import { useAuthAction } from '@crm/widgets';
+import { useVerifyRpps } from '../hooks/useVerifyRpps';
 import { validatePropertyValue } from '../lib/customProperties';
 import { propertyTypeUi } from '../lib/propertyTypes';
 import type { PropertyDefinitionRow } from '../types';
@@ -25,12 +23,7 @@ export function CustomPropertyFields({
   firstName,
   lastName,
 }: Props) {
-  const verifyRppsAction = useAuthAction(api.features.practitionerInfo.actions.verifyRpps);
-  const verifyRpps = useCallback(
-    (digits: string): Promise<RppsVerificationResult> =>
-      verifyRppsAction({ value: digits }) as Promise<RppsVerificationResult>,
-    [verifyRppsAction],
-  );
+  const verifyRpps = useVerifyRpps();
 
   const editable = definitions.filter((def) => !def.computed);
   if (editable.length === 0) return null;

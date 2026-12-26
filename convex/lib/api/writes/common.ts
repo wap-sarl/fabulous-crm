@@ -2,8 +2,8 @@ import type { Doc, Id, TableNames } from '../../../_generated/dataModel';
 import type { MutationCtx } from '../../../_generated/server';
 import type { PropertyValue } from '../../../_lib/validators/properties';
 import { computeChanges, logAudit } from '../../audit/log';
-import { type PropertyDefinitionDoc, sanitizeCustomProperties } from '../../properties/definitions';
-import { isNotDeleted } from '../../shared/db';
+import { patchCustomProperties, type PropertyDefinitionDoc } from '../../properties/definitions';
+import { isNotDeleted, patchOf } from '../../shared/db';
 import { apiError } from '../errors';
 
 /** The tables the API writes, with the name the audit log gives each. */
@@ -75,29 +75,7 @@ export function mergeCustomProperties(
   patch: Record<string, PropertyValue | null>,
 ): Record<string, PropertyValue> {
   requireKnownProperties(defs, patch);
-  const next = { ...(current ?? {}) };
-  const set: Record<string, PropertyValue> = {};
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === null) delete next[key];
-    else set[key] = value;
-  }
-  return { ...next, ...(sanitizeCustomProperties(defs, set) ?? {}) };
-}
-
-/** PATCH → Convex patch: `null` clears (patched as undefined); clearing an absent field is a no-op. */
-function patchOf(
-  current: Record<string, unknown>,
-  updates: Record<string, unknown>,
-): { updates: Record<string, unknown>; patch: Record<string, unknown> } {
-  const real: Record<string, unknown> = {};
-  const patch: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(updates)) {
-    if (value === undefined) continue;
-    if (value === null && current[key] === undefined) continue;
-    real[key] = value;
-    patch[key] = value === null ? undefined : value;
-  }
-  return { updates: real, patch };
+  return patchCustomProperties(defs, current, patch);
 }
 
 /** Write what a PATCH asks and audit what it changed; `real` is the body's fields that count, `patch` what the document received. */
