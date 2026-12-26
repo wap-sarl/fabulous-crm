@@ -84,6 +84,120 @@ describe('recipient resolution by consent (matchingLeadsPage)', () => {
   });
 });
 
+describe('a marketing campaign without a subscription requires the consent of its channel', () => {
+  const rule = (
+    field: 'email' | 'phone' | 'firstName' | 'marketingConsent',
+    operator: 'isNotEmpty' | 'contains',
+    value?: string | string[],
+  ) => ({ field: { kind: 'standard' as const, field }, operator, value });
+
+  /** (address and consent) or (« Prénom contient Julie »): what the builder makes of a second group. */
+  const orFilter = (channel: 'email' | 'sms'): CampaignFilter => ({
+    advancedFilter: {
+      combinator: 'or',
+      groups: [
+        {
+          combinator: 'and',
+          rules: [
+            rule(channel === 'sms' ? 'phone' : 'email', 'isNotEmpty'),
+            rule('marketingConsent', 'contains', [channel]),
+          ],
+        },
+        { combinator: 'and', rules: [rule('firstName', 'contains', 'Julie')] },
+      ],
+    },
+  });
+
+  /** One contact per standing towards the two channels, all reachable on both. */
+  async function seedContacts(t: T) {
+    const phone = '+33612345678';
+    return {
+      email: await seedLead(t, { firstName: 'Julie', phone, marketingConsent: ['email'] }),
+      sms: await seedLead(t, { firstName: 'Julie', phone, marketingConsent: ['sms'] }),
+      none: await seedLead(t, { firstName: 'Julie', phone, marketingConsent: [] }),
+    };
+  }
+
+  /** The recipients the preview counts and those the preparation writes. */
+  async function resolve(
+    t: T,
+    emp: SeededEmployee,
+    channel: 'email' | 'sms',
+    messageType: 'marketing' | 'transactional' | undefined,
+    filter: CampaignFilter,
+  ) {
+    const as = asIdentity(t, emp.identity);
+    const previewed = await matchingLeads(as, {
+      ...filter,
+      consentChannel: messageType === 'transactional' ? undefined : channel,
+    });
+    const campaignId = await as.mutation(api.features.campaigns.mutations.createCampaign, {
+      name: 'Relance',
+      channel,
+      messageType,
+      filter,
+      ...(channel === 'sms'
+        ? { smsBody: 'Bonjour' }
+        : { subject: 'Bonjour', htmlBody: '<p>Contenu</p>' }),
+    });
+    await prepareCampaign(t, campaignId, filter);
+    const sends = await t.run((ctx) => ctx.db.query('campaignSends').collect());
+    return { previewed: previewed.leadIds.sort(), sent: sends.map((s) => s.leadId).sort() };
+  }
+
+  for (const channel of ['email', 'sms'] as const) {
+    test(`${channel}: an « ou » around the consent rule, or no rule at all, reaches only who consented`, async () => {
+      for (const filter of [orFilter(channel), {}]) {
+        const { t, emp } = await setup();
+        const contacts = await seedContacts(t);
+        const { previewed, sent } = await resolve(t, emp, channel, 'marketing', filter);
+        expect(sent).toEqual([contacts[channel]]);
+        expect(previewed).toEqual(sent);
+      }
+    });
+
+    test(`${channel}: a transactional campaign asks for no consent`, async () => {
+      const { t, emp } = await setup();
+      const contacts = await seedContacts(t);
+      const { previewed, sent } = await resolve(
+        t,
+        emp,
+        channel,
+        'transactional',
+        orFilter(channel),
+      );
+      expect(sent).toEqual(Object.values(contacts).sort());
+      expect(previewed).toEqual(sent);
+    });
+  }
+
+  test('a campaign that names no type is a marketing one, a legacy row without type or channel too', async () => {
+    const { t, emp } = await setup();
+    const contacts = await seedContacts(t);
+    const { sent } = await resolve(t, emp, 'email', undefined, {});
+    expect(sent).toEqual([contacts.email]);
+
+    const legacy = await t.run((ctx) =>
+      ctx.db.insert('campaigns', {
+        name: 'Ancienne',
+        status: 'preparing',
+        totalCount: 0,
+        sentCount: 0,
+        failedCount: 0,
+        updatedAt: Date.now(),
+      }),
+    );
+    await prepareCampaign(t, legacy);
+    const sends = await t.run((ctx) =>
+      ctx.db
+        .query('campaignSends')
+        .withIndex('by_campaign', (q) => q.eq('campaignId', legacy))
+        .collect(),
+    );
+    expect(sends.map((s) => s.leadId)).toEqual([contacts.email]);
+  });
+});
+
 describe('createCampaign', () => {
   async function createLeads(t: T, emp: SeededEmployee): Promise<Id<'leads'>[]> {
     const as = asIdentity(t, emp.identity);
@@ -108,6 +222,7 @@ describe('createCampaign', () => {
       {
         name: 'Newsletter test',
         channel: 'email',
+        messageType: 'transactional',
         filter: {},
         subject: 'Bonjour',
         htmlBody: '<p>Contenu</p>',
@@ -176,6 +291,7 @@ describe('createCampaign', () => {
       {
         name: 'Grosse campagne',
         channel: 'email',
+        messageType: 'transactional',
         filter: {},
         subject: 'Bonjour',
         htmlBody: '<p>Contenu</p>',

@@ -1,7 +1,7 @@
 import { FILTERED_BATCH_SIZE } from '@crm/lib/listPagination';
 import { useListQuery } from '@crm/lib/hooks/useListQuery';
 import { api } from '@crm/lib/backend';
-import type { Id } from '@crm/lib/backend';
+import type { CampaignChannel, Id } from '@crm/lib/backend';
 import type { LeadFilters } from './useLeadFilters';
 import { useMatchingLeadCount } from './useMatchingLeadCount';
 
@@ -46,17 +46,25 @@ export function useLeadsPaginated(filters: LeadFilters) {
   );
 }
 
-/** How many leads match the current filter, for the recipient preview of a campaign; the exclusions count as the preparation will. */
+/** How many leads match the current filter, for the recipient preview of a campaign; the consent and the exclusions count as the preparation will. */
 export function useMatchingLeads(
   filters: LeadFilters | undefined,
-  excludeCampaignIds?: Id<'campaigns'>[],
-  subscriptionTypeId?: Id<'subscriptionTypes'>,
+  {
+    excludeCampaignIds,
+    consentChannel,
+    subscriptionTypeId,
+  }: {
+    excludeCampaignIds?: Id<'campaigns'>[];
+    consentChannel?: CampaignChannel;
+    subscriptionTypeId?: Id<'subscriptionTypes'>;
+  } = {},
 ) {
   return useMatchingLeadCount(
     !filters
       ? 'skip'
       : {
           ...toFilterArgs(filters),
+          consentChannel,
           subscriptionTypeId,
           excludeCampaignIds: excludeCampaignIds?.length ? excludeCampaignIds : undefined,
         },

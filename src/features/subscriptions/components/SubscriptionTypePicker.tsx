@@ -71,8 +71,11 @@ export function SubscriptionTypePicker({
           : value
             ? 'Comptage des inscrits… '
             : ''}
-        Seuls les contacts inscrits à cet abonnement reçoivent la campagne, quel que soit le filtre
-        ; le lien de désinscription mène au centre de préférences.
+        {value
+          ? 'Seuls les contacts inscrits à cet abonnement'
+          : `Seuls les contacts ayant consenti au canal ${channel === 'sms' ? 'SMS' : 'e-mail'}`}{' '}
+        reçoivent la campagne, quel que soit le filtre ; le lien de désinscription mène au centre de
+        préférences.
       </HelperText>
     </div>
   );

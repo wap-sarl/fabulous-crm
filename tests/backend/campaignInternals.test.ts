@@ -46,6 +46,8 @@ const insertCampaign = (w: World, overrides: Partial<Doc<'campaigns'>> = {}) =>
     ctx.db.insert('campaigns', {
       name: 'Relance',
       channel: 'email',
+      // No consent asked of the recipients: campaigns.test.ts covers it.
+      messageType: 'transactional',
       status: 'sending',
       totalCount: 0,
       sentCount: 0,

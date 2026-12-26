@@ -75,11 +75,11 @@ export function CampaignCreatePage() {
   const [smsBody, setSmsBody] = useState('');
   const targetSubscription =
     messageType === 'marketing' ? (subscriptionTypeId ?? undefined) : undefined;
-  const matching = useMatchingLeads(
-    pending ? undefined : filters,
+  const matching = useMatchingLeads(pending ? undefined : filters, {
     excludeCampaignIds,
-    targetSubscription,
-  );
+    consentChannel: messageType === 'marketing' ? channel : undefined,
+    subscriptionTypeId: targetSubscription,
+  });
   // The CRM template the e-mail was loaded from or saved as: the campaign counts towards its figures.
   const [crmTemplateId, setCrmTemplateId] = useState<Id<'emailTemplates'> | null>(null);
   const [trackedLinks, setTrackedLinks] = useState<CampaignTrackedLink[]>([]);

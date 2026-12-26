@@ -3,16 +3,24 @@ import type { leadFilterArgs } from '../leads/tableFilters';
 import { filteredLeadsPage } from '../leads/tablePage';
 import { advancedFilterListIds } from '../../_lib/validators/filters';
 import { isSubscribed } from '../../_lib/validators/subscriptions';
-import type { Id } from '../../_generated/dataModel';
+import type { Doc, Id } from '../../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../../_generated/server';
 import { refusal } from '../../_lib/refusal';
-import { EXCLUDED_CAMPAIGNS_MAX } from '../../_lib/validators/crm';
+import { type CampaignChannel, EXCLUDED_CAMPAIGNS_MAX } from '../../_lib/validators/crm';
 import { follows, positiveIntSchema } from '../../_lib/validators/fields';
 
 // A campaign's recipients narrowed down: the contacts of other campaigns left out, a random share kept.
 
 /** Index ranges one transaction may read: a page of contacts times the exclusion lookups of each stays under it. */
 const RANGES_PER_PAGE = 3000;
+
+/** The channel whose consent a campaign requires of its recipients, whatever its filter says: its own for a marketing one, none for a transactional one. A legacy row without a type is marketing, without a channel an e-mail. */
+export function requiredConsent(
+  campaign: Pick<Doc<'campaigns'>, 'messageType' | 'channel'>,
+): CampaignChannel | undefined {
+  return campaign.messageType === 'transactional' ? undefined : (campaign.channel ?? 'email');
+}
+
 /** Preview and preparation walk the same complete audience. The creator's
  * scoped reader controls which leads can enter an internal preparation. */
 export async function campaignAudiencePage(
@@ -21,12 +29,19 @@ export async function campaignAudiencePage(
   options: {
     cursor: string | null;
     batchSize: number;
+    consentChannel?: CampaignChannel;
     subscriptionTypeId?: Id<'subscriptionTypes'>;
     excludeCampaignIds?: Id<'campaigns'>[];
   },
   leadsDb = ctx.db,
 ) {
-  const { cursor, batchSize, subscriptionTypeId, excludeCampaignIds = [] } = options;
+  const {
+    cursor,
+    batchSize,
+    consentChannel,
+    subscriptionTypeId,
+    excludeCampaignIds = [],
+  } = options;
   const lists = (filter.listIds?.length ?? 0) + advancedFilterListIds(filter.advancedFilter).length;
   const ranges = 1 + lists + excludeCampaignIds.length;
   const numItems = Math.max(1, Math.min(batchSize, Math.floor(RANGES_PER_PAGE / ranges)));
@@ -38,6 +53,7 @@ export async function campaignAudiencePage(
   const subscription = subscriptionTypeId ? await ctx.db.get(subscriptionTypeId) : null;
   const page = [];
   for (const lead of result.page) {
+    if (consentChannel && !lead.marketingConsent.includes(consentChannel)) continue;
     if (subscriptionTypeId && (!subscription || !isSubscribed(lead, subscription))) continue;
     if (excludeCampaignIds.length && (await sentByExcluded(ctx, lead._id, excludeCampaignIds)))
       continue;
