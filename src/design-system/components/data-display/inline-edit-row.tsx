@@ -58,6 +58,8 @@ function InlineEditRow<T>({
   const [draft, setDraft] = React.useState(value);
   // Read at submit: a field may settle its value on the blur that comes just before.
   const draftRef = React.useRef(value);
+  // What the edit started from: `value` moves on when someone else saves in the meantime.
+  const baseRef = React.useRef(value);
   const formRef = React.useRef<HTMLFormElement>(null);
   const pencilRef = React.useRef<HTMLButtonElement>(null);
   const wasEditing = React.useRef(false);
@@ -72,6 +74,7 @@ function InlineEditRow<T>({
 
   const start = () => {
     if (saving) return;
+    baseRef.current = value;
     draftRef.current = value;
     setDraft(value);
     setError(null);
@@ -87,13 +90,17 @@ function InlineEditRow<T>({
       focusField(formRef.current);
       return;
     }
-    if (same(next, value)) {
+    if (same(next, baseRef.current)) {
       setEditing(false);
       return;
     }
     setSaving(true);
     try {
-      if (await onSave(next)) setEditing(false);
+      if (await onSave(next)) {
+        baseRef.current = next;
+        // Typed since the save left: the edit goes on.
+        if (same(draftRef.current, next)) setEditing(false);
+      }
     } finally {
       setSaving(false);
     }

@@ -123,11 +123,12 @@ function AddressInput({
   const [isResolving, setIsResolving] = React.useState(false);
   // Collapsed by default: only the autocomplete input shows until the switch reveals the manual fields.
   const [manualEntry, setManualEntry] = React.useState(false);
-  // `query` is the search text, never persisted into `value.street`; `editing` tells typing a query from showing the picked address.
+  // `query` is the text of the box, never persisted into `value.street`; `editing` tells typing a query from showing the picked address.
   const [query, setQuery] = React.useState('');
+  // What the provider is asked: typed text only, as an address the box merely shows must not leave the page.
+  const [search, setSearch] = React.useState('');
   const [editing, setEditing] = React.useState(false);
   const wrapperRef = React.useRef<HTMLDivElement>(null);
-  const justSelectedRef = React.useRef(false);
 
   const showFields = !hasAutocomplete || manualEntry;
   const hasAddress = !!(value.street && (value.city || value.postalCode));
@@ -137,14 +138,7 @@ function AddressInput({
 
   React.useEffect(() => {
     if (!fetchSuggestions) return;
-    if (justSelectedRef.current) {
-      // A selection just seeded `query` with the one-line address; don't re-search it.
-      justSelectedRef.current = false;
-      setSuggestions([]);
-      setIsLoading(false);
-      return;
-    }
-    const trimmed = query.trim();
+    const trimmed = search.trim();
     if (trimmed.length < minQueryLength) {
       setSuggestions([]);
       setIsLoading(false);
@@ -166,7 +160,7 @@ function AddressInput({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, fetchSuggestions, minQueryLength, debounceMs]);
+  }, [search, fetchSuggestions, minQueryLength, debounceMs]);
 
   const fieldId = (key: AddressFieldKey) =>
     `${idPrefix ? `${idPrefix}-` : ''}address${key.charAt(0).toUpperCase()}${key.slice(1)}`;
@@ -191,7 +185,7 @@ function AddressInput({
   };
 
   const handleSelect = async (suggestion: AddressSuggestion) => {
-    justSelectedRef.current = true;
+    setSearch('');
     setEditing(false);
     setOpen(false);
     setSuggestions([]);
@@ -219,7 +213,7 @@ function AddressInput({
     }
   };
 
-  const trimmedLength = query.trim().length;
+  const trimmedLength = search.trim().length;
   const showNoResults =
     !isLoading && !isResolving && suggestions.length === 0 && trimmedLength >= minQueryLength;
 
@@ -259,6 +253,7 @@ function AddressInput({
                       onValueChange={(next) => {
                         setEditing(true);
                         setQuery(next);
+                        setSearch(next);
                         setOpen(next.trim().length >= minQueryLength);
                       }}
                       onFocus={() => {

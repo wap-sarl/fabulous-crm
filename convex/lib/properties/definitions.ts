@@ -63,7 +63,7 @@ export function patchCustomProperties(
   const set: Record<string, PropertyValue> = {};
   for (const [key, value] of Object.entries(patch)) {
     if (value !== null) set[key] = value;
-    else if (!byId.get(key)?.computed) delete next[key];
+    else if (byId.has(key) && !byId.get(key)?.computed) delete next[key];
   }
   return { ...next, ...(sanitizeCustomProperties(byId, set) ?? {}) };
 }

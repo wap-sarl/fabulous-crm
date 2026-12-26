@@ -195,6 +195,68 @@ export const Refused: Story = {
   },
 };
 
+/** One name whose stored value can change under the edit, and whose save the story answers when it wants. */
+function SharedName({ onSave }: { onSave: (value: string) => Promise<boolean> }) {
+  const [name, setName] = useState('Dupont');
+  return (
+    <Card className="max-w-2xl p-5">
+      <InlineEditRow label="Nom" value={name} display={name} onSave={onSave}>
+        {({ id, value, onChange }) => (
+          <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} />
+        )}
+      </InlineEditRow>
+      <button type="button" onClick={() => setName('Durand')}>
+        Un collègue enregistre « Durand »
+      </button>
+    </Card>
+  );
+}
+
+/** Confirming an edit left as it was does not undo what a colleague saved in the meantime. */
+export const ChangedMeanwhile: Story = {
+  render: ({ onSave }) => <SharedName onSave={async (v) => onSave('name', v) !== false} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText('Dupont'));
+    await canvas.findByRole('textbox', { name: 'Nom' });
+    await userEvent.click(canvas.getByRole('button', { name: /Un collègue/ }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Enregistrer' }));
+    await expect(await canvas.findByText('Durand')).toBeVisible();
+    await expect(args.onSave).not.toHaveBeenCalled();
+  },
+};
+
+const answers: ((saved: boolean) => void)[] = [];
+
+/** What is typed while a save is under way stays in the field, to be saved in turn. */
+export const TypedWhileSaving: Story = {
+  render: ({ onSave }) => (
+    <SharedName
+      onSave={(v) => {
+        onSave('name', v);
+        return new Promise((resolve) => answers.push(resolve));
+      }}
+    />
+  ),
+  play: async ({ canvasElement, args }) => {
+    answers.length = 0;
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText('Dupont'));
+    const field = await canvas.findByRole('textbox', { name: 'Nom' });
+    await userEvent.type(field, ' R{Enter}');
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith('name', 'Dupont R'));
+    await userEvent.type(field, 'oux');
+    answers[0]?.(true);
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Annuler' })).toBeEnabled());
+    await expect(canvas.getByRole('textbox', { name: 'Nom' })).toHaveValue('Dupont Roux');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(args.onSave).toHaveBeenLastCalledWith('name', 'Dupont Roux'));
+    answers[1]?.(true);
+    await waitFor(() => expect(canvas.queryByRole('form', { name: 'Nom' })).toBeNull());
+  },
+};
+
 /** The list opens with the row and the choice is saved at once; closing it on no choice changes nothing. */
 export const Choice: Story = {
   play: async ({ canvasElement, args }) => {

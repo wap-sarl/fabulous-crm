@@ -38,6 +38,7 @@ import {
   emptyForm,
   fromLead,
   identitySchema,
+  leadPatch,
   toFieldErrors,
   type FieldErrors,
   type FormState,
@@ -136,12 +137,7 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
     if (isEdit && lead) {
       await updateLead({
         leadId: lead._id,
-        ...payload,
-        // An emptied field is cleared: left out, it would keep its value.
-        phone: payload.phone ?? null,
-        address: payload.address ?? null,
-        comment: payload.comment ?? null,
-        companyId,
+        ...leadPatch(fromLead(lead), { ...form, companyId: companyId ?? '' }),
       });
       toast.success('Lead mis à jour.');
     } else {

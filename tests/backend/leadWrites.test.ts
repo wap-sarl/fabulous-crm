@@ -196,6 +196,11 @@ describe('lead writes', () => {
     await patch({ [source]: null, [total]: null, unknown: 'x' });
     expect((await row(t, leadId))?.customProperties).toEqual({ [total]: 7, [size]: 12 });
     await expect(patch({ [mail]: 'pas un e-mail' })).rejects.toThrow('invalid_property_value');
+
+    // The value of a deleted property stays, in case the property is restored.
+    await as.mutation(api.features.properties.mutations.deleteDefinition, { definitionId: size });
+    await patch({ [size]: null });
+    expect((await row(t, leadId))?.customProperties).toEqual({ [total]: 7, [size]: 12 });
   });
 
   test('a contact created by hand enrolls in the workflows that wait for one', async () => {
