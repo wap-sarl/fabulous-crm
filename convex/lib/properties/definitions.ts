@@ -52,3 +52,18 @@ export function sanitizeCustomProperties(
   }
   return clean;
 }
+
+/** Only the keys given change: a value overwrites, `null` removes, and what is unknown or computed is left as it is. */
+export function patchCustomProperties(
+  byId: Map<string, PropertyDefinitionDoc>,
+  current: Record<string, PropertyValue> | undefined,
+  patch: Record<string, PropertyValue | null>,
+): Record<string, PropertyValue> {
+  const next = { ...(current ?? {}) };
+  const set: Record<string, PropertyValue> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== null) set[key] = value;
+    else if (byId.has(key) && !byId.get(key)?.computed) delete next[key];
+  }
+  return { ...next, ...(sanitizeCustomProperties(byId, set) ?? {}) };
+}

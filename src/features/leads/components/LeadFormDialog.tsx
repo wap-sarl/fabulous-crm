@@ -1,12 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useConvex } from 'convex/react';
-import { describeError, errorText } from '@crm/lib/errors';
 import { api } from '@crm/lib/backend';
 import type { Id, PropertyValue } from '@crm/lib/backend';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -29,20 +27,24 @@ import { usePropertyDefinitions } from '../../properties/hooks/usePropertyDefini
 import { useLifecycleConfig } from '../hooks/useLifecycleConfig';
 import { CompanyPicker } from '../../companies/components/CompanyPicker';
 import { HelperText } from '@crm/design-system';
-import { validateAddress } from '@crm/lib/backend';
 import { CountryAddressInput } from '../../../lib/countryInputs';
 import { validatePropertyValue } from '../../properties/lib/customProperties';
 import { CustomPropertyFields } from '../../properties/components/CustomPropertyFields';
 import type { LeadRow } from '../types';
+import { describeLeadError } from '../lib/errors';
 import {
+  addressError,
+  addressPayload,
   emptyForm,
   fromLead,
   identitySchema,
+  leadPatch,
   toFieldErrors,
   type FieldErrors,
   type FormState,
   type RequiredField,
 } from '../lib/leadForm';
+import { DomainMatchDialog, type DomainMatch } from './DomainMatchDialog';
 import { LeadIdentityFields } from './LeadIdentityFields';
 
 interface LeadFormDialogProps {
@@ -50,8 +52,6 @@ interface LeadFormDialogProps {
   onOpenChange: (open: boolean) => void;
   lead?: LeadRow;
 }
-
-type DomainMatch = { _id: Id<'companies'>; name: string };
 
 export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps) {
   const isEdit = !!lead;
@@ -112,31 +112,16 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
       return null;
     }
 
-    const a = form.address;
-    const hasAddress = !!(a.street || a.postalCode || a.city || a.region);
-    const address = hasAddress
-      ? {
-          country: a.country,
-          streetNumber: a.streetNumber.trim(),
-          street: a.street.trim(),
-          line2: a.line2?.trim() || undefined,
-          postalCode: a.postalCode.trim(),
-          city: a.city.trim(),
-          region: a.region || undefined,
-        }
-      : undefined;
-    if (address) {
-      const addressError = validateAddress(address);
-      if (addressError) {
-        toast.error(`Adresse : ${addressError}`);
-        return null;
-      }
+    const invalidAddress = addressError(form.address);
+    if (invalidAddress) {
+      toast.error(`Adresse : ${invalidAddress}`);
+      return null;
     }
 
     return {
       ...identity.data,
       phone: form.phone || undefined,
-      address,
+      address: addressPayload(form.address),
       lifecycleStage: form.lifecycleStage || undefined,
       ownerIds: form.ownerIds as Id<'users'>[],
       isRedFlagged: form.isRedFlagged,
@@ -150,7 +135,10 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
     companyId: Id<'companies'> | null,
   ) => {
     if (isEdit && lead) {
-      await updateLead({ leadId: lead._id, ...payload, companyId });
+      await updateLead({
+        leadId: lead._id,
+        ...leadPatch(fromLead(lead), { ...form, companyId: companyId ?? '' }),
+      });
       toast.success('Lead mis à jour.');
     } else {
       await createLead({ ...payload, companyId: companyId ?? undefined });
@@ -159,13 +147,7 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
     onOpenChange(false);
   };
 
-  const reportError = (e: unknown) => {
-    toast.error(
-      errorText(e).includes('lifecycle_regression_blocked')
-        ? 'Le retour à un statut antérieur est désactivé (Paramètres → Statuts).'
-        : describeError(e, 'Une erreur est survenue.'),
-    );
-  };
+  const reportError = (e: unknown) => toast.error(describeLeadError(e));
 
   const handleSubmit = async () => {
     const payload = buildPayload();
@@ -334,35 +316,12 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
         </DialogFooter>
       </DialogContent>
 
-      <Dialog open={domainMatch !== null} onOpenChange={(next) => !next && setDomainMatch(null)}>
-        <DialogContent className="sm:max-w-md" data-testid="domain-match-dialog">
-          <DialogHeader>
-            <DialogTitle>Rattacher à une entreprise ?</DialogTitle>
-            <DialogDescription>
-              Une entreprise avec le même domaine existe :{' '}
-              <span className="font-medium text-ink">{domainMatch?.name}</span>. Rattacher ce lead à
-              cette entreprise ?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => answerDomainMatch(false)}
-              disabled={submitting}
-              data-testid="domain-match-no"
-            >
-              Non
-            </Button>
-            <Button
-              onClick={() => answerDomainMatch(true)}
-              loading={submitting}
-              data-testid="domain-match-yes"
-            >
-              Oui
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DomainMatchDialog
+        match={domainMatch}
+        busy={submitting}
+        onAnswer={answerDomainMatch}
+        onDismiss={() => setDomainMatch(null)}
+      />
     </Dialog>
   );
 }

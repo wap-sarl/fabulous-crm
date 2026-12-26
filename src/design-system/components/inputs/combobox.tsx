@@ -45,6 +45,8 @@ interface ComboboxProps {
   popoverWidth?: string;
   /** Set to true when used inside a Dialog to fix scroll issues */
   modal?: boolean;
+  /** Open the list as soon as the field is shown. */
+  defaultOpen?: boolean;
 }
 
 function Combobox({
@@ -60,8 +62,9 @@ function Combobox({
   className,
   popoverWidth = 'w-[300px]',
   modal = false,
+  defaultOpen = false,
 }: ComboboxProps) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(defaultOpen);
   const [searchValue, setSearchValue] = React.useState('');
 
   const selectedItem = items.find((item) => item.value === value);

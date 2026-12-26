@@ -12,6 +12,7 @@ interface CompanyPickerProps {
   placeholder?: string;
   disabled?: boolean;
   modal?: boolean;
+  defaultOpen?: boolean;
 }
 
 /** The search returns 10 rows at most; the empty item detaches, and the lead form then proposes the company of the email's domain before saving. */
@@ -22,6 +23,7 @@ export function CompanyPicker({
   placeholder = 'Aucune entreprise',
   disabled,
   modal,
+  defaultOpen,
 }: CompanyPickerProps) {
   const [search, setSearch] = useState('');
   const results = useAuthQuery(api.features.companies.queries.searchCompanies, {
@@ -50,6 +52,7 @@ export function CompanyPicker({
       isLoading={results === undefined}
       disabled={disabled}
       modal={modal}
+      defaultOpen={defaultOpen}
       className="w-full"
     />
   );

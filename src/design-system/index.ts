@@ -76,6 +76,7 @@ export { StatusBadge } from './components/data-display/status-badge';
 export type { StatusTone } from './components/data-display/status-badge';
 export { StatCard } from './components/data-display/stat-card';
 export { KeyValueList, KeyValueRow } from './components/data-display/key-value-list';
+export { InlineEditRow } from './components/data-display/inline-edit-row';
 export { FunnelBar } from './components/data-display/funnel-bar';
 export { SortableList } from './components/data-display/sortable-list';
 export { Sparkline } from './components/data-display/sparkline';
