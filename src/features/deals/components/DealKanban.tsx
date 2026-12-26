@@ -1,3 +1,5 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { memo, useState } from 'react';
 import {
   DndContext,
@@ -10,15 +12,12 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { useAuthPaginatedQuery } from '@crm/widgets';
 import { api, isTransitionAllowed } from '@crm/lib/backend';
 import type { DealRow, Doc, PipelineStage } from '@crm/lib/backend';
-import { Button, InitialsAvatar, Skeleton, StatusBadge, cn } from '@crm/design-system';
+import { InitialsAvatar, Skeleton, StatusBadge, cn } from '@crm/design-system';
 import { User } from 'lucide-react';
 import { formatMoney } from '../../../lib/constants';
 import { shortDateFormat } from '@crm/lib/format';
-
-const COLUMN_PAGE = 25;
 
 interface StageTotals {
   count: number;
@@ -123,10 +122,9 @@ function StageColumn({
     data: { stage },
     disabled: blocked,
   });
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const { results, isLoading, pagination } = useListQuery(
     api.features.deals.queries.listStageDeals,
     { pipelineId: pipeline._id, stageKey: stage.key },
-    { initialNumItems: COLUMN_PAGE },
   );
   return (
     <div
@@ -149,14 +147,10 @@ function StageColumn({
         </span>
       </div>
       <div className="flex min-h-24 flex-1 flex-col gap-2 p-3">
-        {status === 'LoadingFirstPage'
+        {isLoading
           ? [1, 2].map((n) => <Skeleton key={n} className="h-20 w-full" />)
           : results.map((deal) => <DraggableCard key={deal._id} deal={deal} onOpen={onOpen} />)}
-        {status === 'CanLoadMore' && (
-          <Button variant="ghost" size="sm" onClick={() => loadMore(COLUMN_PAGE)}>
-            Charger plus
-          </Button>
-        )}
+        <ListMore {...pagination} />
       </div>
     </div>
   );

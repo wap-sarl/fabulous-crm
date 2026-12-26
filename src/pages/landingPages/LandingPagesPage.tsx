@@ -1,3 +1,7 @@
+import { useLocalList } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { filterByName } from '@crm/lib/listSearch';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthQuery } from '@crm/widgets';
@@ -13,6 +17,8 @@ export function LandingPagesPage() {
   usePageTitle('Pages');
   const navigate = useNavigate();
   const pages = useAuthQuery(api.features.landingPages.queries.listLandingPages, {});
+  const [search, setSearch] = useState('');
+  const { results, pagination } = useLocalList(filterByName(pages ?? [], search), { search });
   const [creating, setCreating] = useState(false);
 
   return (
@@ -29,6 +35,9 @@ export function LandingPagesPage() {
         }
       />
       <div className="px-5 pb-6 sm:px-7">
+        <div className="mb-4">
+          <ListSearch value={search} onChange={setSearch} placeholder="Rechercher une page" />
+        </div>
         {pages === undefined ? (
           <Spinner size="sm" />
         ) : pages.length === 0 ? (
@@ -36,9 +45,11 @@ export function LandingPagesPage() {
             Aucune page. Créez-en une depuis un modèle, publiez-la, et suivez ses vues et ses
             envois.
           </p>
+        ) : results.length === 0 ? (
+          <p className="text-sm text-soft">Aucun résultat.</p>
         ) : (
           <Card className="divide-y divide-border p-0">
-            {pages.map((page) => (
+            {results.map((page) => (
               <button
                 key={page._id}
                 type="button"
@@ -64,6 +75,7 @@ export function LandingPagesPage() {
             ))}
           </Card>
         )}
+        <ListMore {...pagination} />
       </div>
       <NewLandingPageDialog
         open={creating}

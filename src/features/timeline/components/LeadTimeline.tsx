@@ -1,14 +1,14 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { memo, useState } from 'react';
-import { useAuthPaginatedQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type { Id } from '@crm/lib/backend';
-import { Button, Card, SegmentedControl, Skeleton, Spinner } from '@crm/design-system';
+import { Card, SegmentedControl, Skeleton } from '@crm/design-system';
 import { useLifecycleConfig } from '../../leads/hooks/useLifecycleConfig';
 import { TIMELINE_FILTERS } from '../lib/constants';
 import { groupByDay } from '../lib/groupByDay';
 import { TimelineEventItem } from './TimelineEventItem';
 
-const PAGE_SIZE = 25;
 const SKELETON_ROWS = ['s1', 's2', 's3', 's4', 's5'];
 
 /** « Historique » card of the lead page: every source merged, newest first. Memoised on the lead: a dialog of the page that opens does not re-render it. */
@@ -16,10 +16,9 @@ export const LeadTimeline = memo(function LeadTimeline({ leadId }: { leadId: Id<
   const [filter, setFilter] = useState('all');
   const kinds = TIMELINE_FILTERS.find((f) => f.value === filter)?.kinds ?? [];
   const lifecycle = useLifecycleConfig();
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const { results, isLoading, pagination } = useListQuery(
     api.features.timeline.queries.listLeadTimeline,
     { leadId, kinds: kinds.length > 0 ? kinds : undefined },
-    { initialNumItems: PAGE_SIZE },
   );
   const groups = groupByDay(results);
 
@@ -35,7 +34,7 @@ export const LeadTimeline = memo(function LeadTimeline({ leadId }: { leadId: Id<
         />
       </div>
 
-      {status === 'LoadingFirstPage' ? (
+      {isLoading ? (
         <div className="flex flex-col gap-2">
           {SKELETON_ROWS.map((row) => (
             <Skeleton key={row} className="h-10 w-full" />
@@ -64,17 +63,7 @@ export const LeadTimeline = memo(function LeadTimeline({ leadId }: { leadId: Id<
         </div>
       )}
 
-      {status === 'CanLoadMore' ? (
-        <div className="mt-3 flex justify-center">
-          <Button variant="ghost" size="sm" onClick={() => loadMore(PAGE_SIZE)}>
-            Charger plus
-          </Button>
-        </div>
-      ) : status === 'LoadingMore' ? (
-        <div className="mt-3 flex justify-center">
-          <Spinner size="sm" />
-        </div>
-      ) : null}
+      <ListMore {...pagination} />
     </Card>
   );
 });

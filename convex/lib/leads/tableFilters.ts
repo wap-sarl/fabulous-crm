@@ -8,14 +8,12 @@ import {
 import { loadActiveSubscriptionTypes } from '../consent/types';
 import { type LeadAdvancedFilter, leadFilterArgs } from '../../_lib/validators/filters';
 import type { PropertyValue } from '../../_lib/validators/properties';
-import { normalizeSearchText } from './search';
 import { evalAdvancedFilter, type LeadFilterExtras } from './matching';
 
 /** One filter shape for the table, the campaign resolver and the batched recipient resolution, so they all select the same leads. */
 export { leadFilterArgs };
 
 export type LeadFilters = {
-  search?: string;
   lifecycleStages?: string[];
   companyIds?: Id<'companies'>[];
   ownerIds?: Id<'users'>[];
@@ -134,13 +132,6 @@ export function matchesLeadFilters(lead: Doc<'leads'>, filters: LeadFilters): bo
 
   if (filters.listIds && filters.listIds.length > 0) {
     if (!filters.listMemberIds?.has(lead._id)) return false;
-  }
-
-  const search = filters.search ? normalizeSearchText(filters.search) : '';
-  if (search) {
-    const haystacks = [lead.firstName, lead.lastName, lead.email, lead.phone];
-    const matched = haystacks.some((value) => value && normalizeSearchText(value).includes(search));
-    if (!matched) return false;
   }
 
   if (filters.customProperties) {

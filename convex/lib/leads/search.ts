@@ -22,3 +22,22 @@ export function leadSearchText(
   if (digits) parts.push(digits);
   return normalizeSearchText(parts.join(' '));
 }
+
+/** The index can return hits on just one word. Require every word, with
+ * typeahead on the last, and match an email query within the email alone. */
+export function leadSearch(raw = '') {
+  const input = raw.trim().toLowerCase();
+  const term = normalizeSearchText(input);
+  const terms = term.split(' ');
+  const matches = (lead: Doc<'leads'>) => {
+    if (!input) return true;
+    if (!term) return false;
+    if (input.includes('@')) return lead.email?.toLowerCase().includes(input) ?? false;
+    if (terms.length === 1) return true;
+    const words = lead.searchText?.split(' ') ?? [];
+    return terms.every((token, i) =>
+      i === terms.length - 1 ? words.some((word) => word.startsWith(token)) : words.includes(token),
+    );
+  };
+  return { term, matches, empty: !!input && !term };
+}

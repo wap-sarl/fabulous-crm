@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useListSearch } from '@crm/lib/hooks/useListSearch';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuthPaginatedQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type { CompanyAdvancedFilter, CompanyStandardField } from '@crm/lib/backend';
 import {
   Button,
-  Input,
   PageHeader,
   Skeleton,
   Table,
@@ -15,9 +17,9 @@ import {
   TableHeader,
   TableRow,
 } from '@crm/design-system';
-import { Building2, ChevronRight, Plus, Search, Upload } from 'lucide-react';
+import { Building2, ChevronRight, Plus, Upload } from 'lucide-react';
 import { useCompanyCount } from '../../features/companies/hooks/useCompanyCount';
-import { totalText } from '../../lib/hooks/useTotals';
+import { listSummary } from '@crm/lib/listPagination';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { countryName } from '../../lib/countries';
 import { CompanyFormDialog } from '../../features/companies/components/CompanyFormDialog';
@@ -31,15 +33,13 @@ import { usePropertyDefinitions } from '../../features/properties/hooks/usePrope
 import { formatPropertyValue } from '../../features/properties/lib/customProperties';
 import { dateFormat } from '@crm/lib/format';
 
-const PAGE_SIZE = 30;
 const SKELETON_ROWS = ['s1', 's2', 's3', 's4', 's5', 's6'];
 
 export function CompaniesPage() {
   usePageTitle('Entreprises');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const search = searchParams.get('q') ?? '';
-  const [searchInput, setSearchInput] = useState(search);
+  const { search, searchField } = useListSearch();
   const [formOpen, setFormOpen] = useState(false);
   const definitions = usePropertyDefinitions('company');
   const visibleCols = definitions.filter((d) => d.showInTable);
@@ -60,30 +60,11 @@ export function CompaniesPage() {
       { replace: true },
     );
 
-  useEffect(() => setSearchInput(search), [search]);
-  useEffect(() => {
-    const id = setTimeout(() => {
-      if (searchInput === search) return;
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          if (searchInput) next.set('q', searchInput);
-          else next.delete('q');
-          return next;
-        },
-        { replace: true },
-      );
-    }, 300);
-    return () => clearTimeout(id);
-  }, [searchInput, search, setSearchParams]);
-
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const { results, isLoading, pagination, total } = useListQuery(
     api.features.companies.queries.listCompaniesPaginated,
     { search: search || undefined, advancedFilter },
-    { initialNumItems: PAGE_SIZE },
   );
   const counts = useCompanyCount({ search: search || undefined, advancedFilter });
-  const isLoading = status === 'LoadingFirstPage';
   const colSpan = 6 + visibleCols.length;
 
   return (
@@ -91,8 +72,8 @@ export function CompaniesPage() {
       <PageHeader
         className="px-5 sm:px-7"
         title="Entreprises"
-        subtitle={counts ? `${totalText(counts)} entreprise(s)` : undefined}
-        loading={counts === undefined}
+        subtitle={listSummary('entreprise(s)', results.length, total, counts)}
+        loading={isLoading}
         actions={
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => navigate('/import?entity=company')}>
@@ -109,17 +90,11 @@ export function CompaniesPage() {
 
       <div className="flex flex-col gap-4 px-5 pb-6 sm:px-7">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-placeholder" />
-            <Input
-              type="search"
-              placeholder="Rechercher (nom, domaine, SIRET…)"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="pl-9"
-              data-testid="companies-search"
-            />
-          </div>
+          <ListSearch
+            {...searchField}
+            placeholder="Rechercher (nom, domaine, SIRET…)"
+            testId="companies-search"
+          />
           <AdvancedFilterBuilder
             filter={advancedFilter}
             onChange={setAdvancedFilter}
@@ -205,13 +180,7 @@ export function CompaniesPage() {
           </Table>
         </div>
 
-        {status === 'CanLoadMore' && (
-          <div className="flex justify-center">
-            <Button variant="ghost" onClick={() => loadMore(PAGE_SIZE)}>
-              Charger plus
-            </Button>
-          </div>
-        )}
+        <ListMore {...pagination} />
       </div>
 
       <CompanyFormDialog

@@ -1,3 +1,4 @@
+import { useListSearch } from '@crm/lib/hooks/useListSearch';
 import { useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { LeadAdvancedFilter, Id } from '@crm/lib/backend';
@@ -39,6 +40,7 @@ function csv(value: string | null): string[] {
 export function useLeadFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const { search, searchField, pending } = useListSearch();
   const filters = useMemo<LeadFilters>(() => {
     const sortParam = searchParams.get('sort');
     const sortField = VALID_SORT.includes(sortParam as LeadSortField)
@@ -58,7 +60,7 @@ export function useLeadFilters() {
     }
 
     return {
-      search: searchParams.get('q') ?? '',
+      search,
       lifecycleStages: csv(searchParams.get('status')),
       companyIds: csv(searchParams.get('company')) as Id<'companies'>[],
       ownerIds: csv(searchParams.get('owners')) as Id<'users'>[],
@@ -69,7 +71,7 @@ export function useLeadFilters() {
       sortField,
       sortDirection: searchParams.get('dir') === 'asc' ? 'asc' : 'desc',
     };
-  }, [searchParams]);
+  }, [searchParams, search]);
 
   const setParam = useCallback(
     (key: string, value: string | string[] | boolean | undefined) => {
@@ -123,5 +125,5 @@ export function useLeadFilters() {
     [filters.sortField, filters.sortDirection, setSearchParams],
   );
 
-  return { filters, setParam, setAdvancedFilter, toggleSort };
+  return { filters, searchField, pending, setParam, setAdvancedFilter, toggleSort };
 }

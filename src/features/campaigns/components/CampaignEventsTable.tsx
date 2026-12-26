@@ -1,9 +1,9 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { memo } from 'react';
 import { api } from '@crm/lib/backend';
 import type { Id } from '@crm/lib/backend';
-import { useAuthPaginatedQuery } from '@crm/widgets';
 import {
-  Button,
   Spinner,
   Table,
   TableBody,
@@ -14,8 +14,6 @@ import {
 } from '@crm/design-system';
 import { CampaignEventRow } from './CampaignEventRow';
 
-const PAGE_SIZE = 30;
-
 /** The log of a campaign's delivery and engagement events, newest first, each with who it reached; a row opens the recipient's preview, as in the recipients table. Memoised: the counters that move and the preview that opens leave its rows alone. */
 export const CampaignEventsTable = memo(function CampaignEventsTable({
   campaignId,
@@ -24,10 +22,9 @@ export const CampaignEventsTable = memo(function CampaignEventsTable({
   campaignId: Id<'campaigns'>;
   onSelectSend: (sendId: Id<'campaignSends'>) => void;
 }) {
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const { results, isLoading, pagination } = useListQuery(
     api.features.campaigns.queries.listCampaignEvents,
     { campaignId },
-    { initialNumItems: PAGE_SIZE },
   );
 
   return (
@@ -42,7 +39,7 @@ export const CampaignEventsTable = memo(function CampaignEventsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {status === 'LoadingFirstPage' ? (
+          {isLoading ? (
             <TableRow className="hover:bg-transparent">
               <TableCell colSpan={4} className="py-8 text-center">
                 <Spinner />
@@ -61,13 +58,7 @@ export const CampaignEventsTable = memo(function CampaignEventsTable({
           )}
         </TableBody>
       </Table>
-      {status === 'CanLoadMore' && (
-        <div className="flex justify-center border-t py-2">
-          <Button variant="ghost" onClick={() => loadMore(PAGE_SIZE)}>
-            Charger plus
-          </Button>
-        </div>
-      )}
+      <ListMore {...pagination} />
     </div>
   );
 });

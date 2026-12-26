@@ -4,24 +4,17 @@ import { emitEvent } from '../notifications/emit';
 import type { Id } from '../../_generated/dataModel';
 import type { MutationCtx } from '../../_generated/server';
 import { DAY_MS } from '../../_lib/time';
-import { isSubscribed } from '../../_lib/validators/subscriptions';
 import { consentOrigin } from '../config/appUrl';
 import { deferUnlessAllowed, trySend } from '../extensions/gates';
 import { loadLifecycleConfig } from '../leads/lifecycle';
-import {
-  type leadFilterArgs,
-  loadAdvancedListMembers,
-  loadFilterSubscriptionTypes,
-  loadListMemberIdsForLeads,
-  matchesLeadFilters,
-} from '../leads/tableFilters';
+import type { leadFilterArgs } from '../leads/tableFilters';
 import { loadPropertyDefsById } from '../properties/definitions';
 import { loadVisibility, scopedReader } from '../roles/visibility';
 import { smsRecipientOf } from '../sms/recipient';
 import { buildSendParams } from './params';
 import { scheduleDrain } from './drain';
 import { loadSendAt } from './sendTime';
-import { pageSizeWithExclusions, sentByExcluded } from './sample';
+import { campaignAudiencePage } from './sample';
 import { assignVariant } from './variants';
 
 // Each recipient writes one campaignSends row plus one campaignLinkTokens row per tracked link: 200 leads stay far below Convex's 8,192 writes per transaction.
@@ -65,28 +58,17 @@ export async function prepareBatch(
   const lifecycle = await loadLifecycleConfig(ctx);
   const creator = campaign.createdBy ? await ctx.db.get(campaign.createdBy) : null;
   const leadsDb = creator ? scopedReader(ctx, await loadVisibility(ctx, creator)) : ctx.db;
-  const excluded = campaign.excludeCampaignIds ?? [];
-  const pageSize = pageSizeWithExclusions(
-    campaign.sendTimeOptimized ? PREP_BATCH_OPTIMIZED : PREP_BATCH,
-    excluded.length,
-  );
-  const page = await leadsDb
-    .query('leads')
-    .paginate({ cursor: args.cursor ?? null, numItems: args.batchSize ?? pageSize });
-
-  // List membership is resolved per page with indexed point reads: a full member set is unbounded on large lists.
-  const pageIds = page.page.map((lead) => lead._id);
-  const listMemberIds = await loadListMemberIdsForLeads(ctx, args.filter.listIds, pageIds);
-  const advancedListMembers = await loadAdvancedListMembers(
+  const page = await campaignAudiencePage(
     ctx,
-    args.filter.advancedFilter,
-    pageIds,
+    args.filter,
+    {
+      cursor: args.cursor ?? null,
+      batchSize: args.batchSize ?? (campaign.sendTimeOptimized ? PREP_BATCH_OPTIMIZED : PREP_BATCH),
+      subscriptionTypeId: campaign.subscriptionTypeId,
+      excludeCampaignIds: campaign.excludeCampaignIds,
+    },
+    leadsDb,
   );
-  const subscriptionTypes = await loadFilterSubscriptionTypes(ctx, args.filter.advancedFilter);
-  // The subscription the campaign writes under, checked here whatever the filter says: a contact out of it is no recipient.
-  const subscription = campaign.subscriptionTypeId
-    ? await ctx.db.get(campaign.subscriptionTypeId)
-    : null;
   // The test group goes now, the holdout once the window has closed on this page's sends; optimised, the test sends spread over a day, so the window opens after it.
   const now = Date.now();
   const test = campaign.abTest;
@@ -97,10 +79,6 @@ export async function prepareBatch(
   let total = 0;
   let skipped = 0;
   for (const lead of page.page) {
-    const filters = { ...args.filter, listMemberIds, advancedListMembers, subscriptionTypes };
-    if (!matchesLeadFilters(lead, filters)) continue;
-    if (subscription && !isSubscribed(lead, subscription)) continue;
-    if (excluded.length > 0 && (await sentByExcluded(ctx, lead._id, excluded))) continue;
     // Each match is kept with the share's odds, and none past the size: about `size` recipients, never more.
     if (sample) {
       if (campaign.totalCount + total >= sample.size) break;

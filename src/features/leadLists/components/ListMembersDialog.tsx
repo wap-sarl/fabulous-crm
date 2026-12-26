@@ -1,5 +1,7 @@
+import { FILTERED_BATCH_SIZE } from '@crm/lib/listPagination';
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { Link } from 'react-router-dom';
-import { useAuthPaginatedQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import {
   Button,
@@ -14,20 +16,18 @@ import type { LeadListRow } from '../types';
 
 /** Modal listing the leads that belong to a list. */
 export function ListMembersDialog({ list, onClose }: { list: LeadListRow; onClose: () => void }) {
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const { results, isLoading, pagination, total } = useListQuery(
     api.features.leads.queries.listLeadsPaginated,
     { listIds: [list._id], sortField: 'recent', sortDirection: 'desc' },
-    { initialNumItems: 50 },
+    FILTERED_BATCH_SIZE,
   );
-  const isLoading = status === 'LoadingFirstPage';
-  const hasMore = status === 'CanLoadMore';
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {list.name} — {list.memberCount} lead(s)
+            {list.name} {total !== undefined && `— ${total} lead(s)`}
           </DialogTitle>
         </DialogHeader>
         <div className="max-h-96 overflow-y-auto">
@@ -52,11 +52,7 @@ export function ListMembersDialog({ list, onClose }: { list: LeadListRow; onClos
               ))}
             </ul>
           )}
-          {hasMore && (
-            <Button variant="ghost" size="sm" className="mt-2" onClick={() => loadMore(50)}>
-              Charger plus
-            </Button>
-          )}
+          <ListMore {...pagination} />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>

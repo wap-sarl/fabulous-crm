@@ -49,11 +49,10 @@ export function CampaignCreatePage() {
   const createCampaign = useAuthMutation(api.features.campaigns.mutations.createCampaign);
   const providers = useQuery(api.features.messaging.queries.providers);
   const timeZone = usePublicConfig().config?.timezone ?? DEFAULT_TIMEZONE;
-  const { filters, setParam, setAdvancedFilter } = useLeadFilters();
+  const { filters, searchField, pending, setParam, setAdvancedFilter } = useLeadFilters();
   const propertyDefinitions = usePropertyDefinitions('lead');
   const leadCatalog = useLeadFieldCatalog(propertyDefinitions);
   const [excludeCampaignIds, setExcludeCampaignIds] = useState<Id<'campaigns'>[]>([]);
-  const matching = useMatchingLeads(filters, excludeCampaignIds);
   // Empty: every matching contact; a number: a random share of that size.
   const [sampleSize, setSampleSize] = useState('');
 
@@ -75,6 +74,13 @@ export function CampaignCreatePage() {
   const [messageType, setMessageType] = useState<MessageType>('marketing');
   const [subscriptionTypeId, setSubscriptionTypeId] = useState<Id<'subscriptionTypes'> | null>(
     null,
+  );
+  const targetSubscription =
+    messageType === 'marketing' ? (subscriptionTypeId ?? undefined) : undefined;
+  const matching = useMatchingLeads(
+    pending ? undefined : filters,
+    excludeCampaignIds,
+    targetSubscription,
   );
   // The CRM template the e-mail was loaded from or saved as: the campaign counts towards its figures.
   const [crmTemplateId, setCrmTemplateId] = useState<Id<'emailTemplates'> | null>(null);
@@ -98,7 +104,9 @@ export function CampaignCreatePage() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once on mount, the default channel and type seed the recipients; the setter follows the URL and would run it again
   useEffect(() => {
-    setAdvancedFilter(applyRecipientFilter(undefined, 'email', 'marketing'));
+    setAdvancedFilter(
+      applyRecipientFilter(filters.advancedFilter, 'email', 'marketing', undefined, 'initial'),
+    );
   }, []);
 
   // The provider keeps no templates: fall back to the editor.
@@ -213,8 +221,7 @@ export function CampaignCreatePage() {
         // The one the author saw, even if the default of the settings changes meanwhile.
         provider: provider?.key,
         messageType,
-        subscriptionTypeId:
-          messageType === 'marketing' ? (subscriptionTypeId ?? undefined) : undefined,
+        subscriptionTypeId: targetSubscription,
         templateId:
           channel === 'email' && emailMode === 'editor' ? (crmTemplateId ?? undefined) : undefined,
         // The server resolves the recipients from the filter: an id array would cap the campaign at Convex's 8,192-element limit.
@@ -333,7 +340,7 @@ export function CampaignCreatePage() {
         <div className="flex flex-col gap-3">
           <span className="text-sm font-semibold text-ink">Destinataires</span>
           <div className="flex flex-wrap items-start gap-3">
-            <LeadsToolbar filters={filters} setParam={setParam} />
+            <LeadsToolbar searchField={searchField} filters={filters} setParam={setParam} />
             <AdvancedFilterBuilder
               filter={filters.advancedFilter}
               onChange={setAdvancedFilter}

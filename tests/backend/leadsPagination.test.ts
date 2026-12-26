@@ -1,8 +1,16 @@
 /** Cursor pagination of the leads list: index selection, residual filtering that leaves sparse pages, and cursor continuity. */
 import { describe, expect, test } from 'bun:test';
+import type { LeadAdvancedFilter } from '../../convex/_lib/validators/filters';
 import { api } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
-import { asIdentity, createTestConvex, seedEmployee, seedLead } from './helpers';
+import {
+  asIdentity,
+  createTestConvex,
+  seedEmployee,
+  seedLead,
+  matchingLeads,
+  leadTotals,
+} from './helpers';
 
 type Page = { page: Doc<'leads'>[]; isDone: boolean; continueCursor: string };
 
@@ -20,6 +28,7 @@ type PageArgs = Partial<{
   ownerIds: Id<'users'>[];
   listIds: Id<'leadLists'>[];
   search: string;
+  advancedFilter: LeadAdvancedFilter;
   isRedFlagged: boolean;
 }>;
 
@@ -145,4 +154,46 @@ describe('listLeadsPaginated', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?._id).toBe(inList);
   });
+});
+
+test('Prénom contient Nicolas: the table, totals and campaign preview agree past consecutive empty pages', async () => {
+  const { t, as } = await setup();
+  const expected: Id<'leads'>[] = [];
+  for (let i = 0; i < 720; i++) {
+    const match = i < 3 || i >= 682;
+    const id = await seedLead(t, {
+      firstName: match ? 'Jean-Nicolas' : 'Anne',
+      lastName: String(i).padStart(3, '0'),
+    });
+    if (match) expected.push(id);
+  }
+  const advancedFilter: LeadAdvancedFilter = {
+    combinator: 'and',
+    groups: [
+      {
+        combinator: 'and',
+        rules: [
+          {
+            field: { kind: 'standard', field: 'firstName' },
+            operator: 'contains',
+            value: 'Nicolas',
+          },
+        ],
+      },
+    ],
+  };
+  const { rows, pageSizes } = await collectAllPages(
+    as,
+    {
+      advancedFilter,
+      sortField: 'lastName',
+      sortDirection: 'asc',
+    },
+    50,
+  );
+  expect(pageSizes[0]).toBe(3);
+  expect(pageSizes.slice(1, 13)).toEqual(Array(12).fill(0));
+  expect(rows.map((row) => row._id)).toEqual(expected);
+  expect((await leadTotals(as, { advancedFilter })).total).toBe(41);
+  expect((await matchingLeads(as, { advancedFilter })).leadIds).toEqual(expected);
 });

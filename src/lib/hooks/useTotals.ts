@@ -39,7 +39,3 @@ export function useTotals<Q extends PaginatedQueryReference>(
 /** Whether a filter leaves everything in. */
 export const isUnfiltered = (args: object): boolean =>
   Object.values(args).every((value) => value === undefined);
-
-/** A total as text: « … » while it is counted, « 1000+ » when there may be more. */
-export const totalText = (totals: { total: number; capped: boolean } | undefined): string =>
-  totals ? `${totals.total}${totals.capped ? '+' : ''}` : '…';

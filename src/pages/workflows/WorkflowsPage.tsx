@@ -1,17 +1,15 @@
+import { useLocalList } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { filterByName } from '@crm/lib/listSearch';
+import { listSummary } from '@crm/lib/listPagination';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@crm/lib/backend';
 import type { WorkflowStatus } from '@crm/lib/backend';
 import { useAuthQuery } from '@crm/widgets';
-import {
-  Button,
-  Input,
-  PageHeader,
-  SegmentedControl,
-  Spinner,
-  StatusBadge,
-} from '@crm/design-system';
-import { Calendar, Plus, Search, Layers, Zap } from 'lucide-react';
+import { Button, PageHeader, SegmentedControl, Spinner, StatusBadge } from '@crm/design-system';
+import { Calendar, Plus, Layers, Zap } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import {
   TRIGGER_TYPE_LABEL,
@@ -29,32 +27,29 @@ export function WorkflowsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | WorkflowStatus>('all');
 
-  const filtered = useMemo(() => {
-    if (!workflows) return [];
-    const q = search.trim().toLowerCase();
-    return workflows.filter(
-      (w) =>
-        (statusFilter === 'all' || w.status === statusFilter) &&
-        (q === '' || w.name.toLowerCase().includes(q)),
-    );
-  }, [workflows, search, statusFilter]);
+  const matches = useMemo(() => filterByName(workflows ?? [], search), [workflows, search]);
+  const filtered =
+    statusFilter === 'all' ? matches : matches.filter((w) => w.status === statusFilter);
+  const { results, pagination } = useLocalList(filtered, { search, statusFilter });
 
   const statusCounts = useMemo(() => {
     const counts: Partial<Record<'all' | WorkflowStatus, number>> = {
-      all: workflows?.length ?? 0,
+      all: matches.length,
     };
-    for (const w of workflows ?? []) {
+    for (const w of matches) {
       counts[w.status] = (counts[w.status] ?? 0) + 1;
     }
     return counts;
-  }, [workflows]);
+  }, [matches]);
 
   return (
     <div className="flex flex-col">
       <PageHeader
         className="px-5 sm:px-7"
         title="Workflows"
-        subtitle={workflows ? `${workflows.length} workflow(s)` : undefined}
+        subtitle={
+          workflows ? listSummary('workflow(s)', results.length, filtered.length) : undefined
+        }
         loading={workflows === undefined}
         actions={
           <Button onClick={() => navigate('/workflows/new')} data-testid="new-workflow">
@@ -66,16 +61,7 @@ export function WorkflowsPage() {
 
       <div className="flex flex-col gap-4 px-5 pb-6 sm:px-7">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-placeholder" />
-            <Input
-              type="search"
-              placeholder="Rechercher un workflow"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-64 pl-9"
-            />
-          </div>
+          <ListSearch value={search} onChange={setSearch} placeholder="Rechercher un workflow" />
           <SegmentedControl
             aria-label="Filtrer par statut"
             items={[
@@ -101,7 +87,7 @@ export function WorkflowsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(336px,1fr))] gap-4">
-            {filtered.map((w) => (
+            {results.map((w) => (
               <button
                 key={w._id}
                 type="button"
@@ -164,6 +150,7 @@ export function WorkflowsPage() {
             ))}
           </div>
         )}
+        <ListMore {...pagination} />
       </div>
     </div>
   );

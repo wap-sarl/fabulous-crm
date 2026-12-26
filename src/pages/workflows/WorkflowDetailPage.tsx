@@ -1,8 +1,10 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '@crm/lib/backend';
 import type { Id, WorkflowRunStatus } from '@crm/lib/backend';
-import { useAuthMutation, useAuthPaginatedQuery, useAuthQuery } from '@crm/widgets';
+import { useAuthMutation, useAuthQuery } from '@crm/widgets';
 import {
   Button,
   KeyValueList,
@@ -70,11 +72,9 @@ export function WorkflowDetailPage() {
   );
   const {
     results: runs,
-    status: runsStatus,
-    loadMore,
-  } = useAuthPaginatedQuery(api.features.workflows.queries.listRuns, runsArgs, {
-    initialNumItems: 25,
-  });
+    isLoading,
+    pagination,
+  } = useListQuery(api.features.workflows.queries.listRuns, runsArgs);
 
   if (workflow === undefined) {
     return (
@@ -241,7 +241,7 @@ export function WorkflowDetailPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {runsStatus === 'LoadingFirstPage' ? (
+                {isLoading ? (
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={5} className="py-8 text-center">
                       <Spinner />
@@ -287,13 +287,7 @@ export function WorkflowDetailPage() {
                 )}
               </TableBody>
             </Table>
-            {runsStatus === 'CanLoadMore' ? (
-              <div className="border-t p-3 text-center">
-                <Button variant="ghost" size="sm" onClick={() => loadMore(25)}>
-                  Charger plus
-                </Button>
-              </div>
-            ) : null}
+            <ListMore {...pagination} />
           </div>
         </div>
       </div>

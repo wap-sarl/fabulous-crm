@@ -1,3 +1,6 @@
+import { useLocalList } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
 import { useState } from 'react';
 import {
   Button,
@@ -6,11 +9,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
   StatusBadge,
   cn,
 } from '@crm/design-system';
-import { Search } from 'lucide-react';
 import { CampaignMessagePreview } from '../../campaigns/components/CampaignMessagePreview';
 import { useEmailTemplates } from '../hooks/useEmailTemplates';
 import { TEMPLATE_SCOPE_LABEL, TEMPLATE_SCOPE_TONE } from '../lib/constants';
@@ -28,7 +29,9 @@ export function TemplatePicker({
   const templates = useEmailTemplates();
   const [search, setSearch] = useState('');
   const [currentId, setCurrentId] = useState<EmailTemplateRow['_id'] | null>(null);
-  const shown = filterTemplates(templates, search);
+  const { results: shown, pagination } = useLocalList(filterTemplates(templates, search), {
+    search,
+  });
   const current = shown.find((t) => t._id === currentId) ?? shown[0] ?? null;
 
   return (
@@ -37,17 +40,12 @@ export function TemplatePicker({
         <DialogHeader>
           <DialogTitle>Charger un modèle</DialogTitle>
         </DialogHeader>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-placeholder" />
-          <Input
-            type="search"
-            placeholder="Rechercher un modèle (nom, objet, catégorie)"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-            autoFocus
-          />
-        </div>
+        <ListSearch
+          value={search}
+          onChange={setSearch}
+          placeholder="Rechercher un modèle (nom, objet, catégorie)"
+          autoFocus
+        />
         <div className="grid max-h-[60vh] gap-4 sm:grid-cols-[18rem_1fr]">
           <ul className="overflow-y-auto rounded-lg border border-border" aria-label="Modèles">
             {shown.length === 0 && (
@@ -80,6 +78,11 @@ export function TemplatePicker({
                 </button>
               </li>
             ))}
+            {pagination.hasMore && (
+              <li>
+                <ListMore {...pagination} />
+              </li>
+            )}
           </ul>
           <div className="min-h-[16rem] overflow-hidden">
             {current ? (

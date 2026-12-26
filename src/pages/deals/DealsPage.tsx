@@ -38,7 +38,7 @@ export function DealsPage() {
   const stats = useDealTotals(pipeline ? { pipelineId: pipeline._id } : 'skip');
   const totals = useMemo(
     () =>
-      stats && pipeline
+      stats && !stats.capped && pipeline
         ? Object.fromEntries(pipeline.stages.map((s) => [s.key, stats.byStage[s.key] ?? NO_DEAL]))
         : {},
     [stats, pipeline],
@@ -65,7 +65,7 @@ export function DealsPage() {
         className="px-5 sm:px-7"
         title="Transactions"
         subtitle={
-          stats
+          stats && !stats.capped
             ? `${open.count} en cours · ${formatMoney(open.amount, 'EUR')} · ${stats.byStatus.won?.count ?? 0} gagnée(s)`
             : !isLoading && !pipeline
               ? 'Aucun pipeline'

@@ -1,6 +1,8 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useAuthPaginatedQuery, useAuthQuery } from '@crm/widgets';
+import { useAuthQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type { Id } from '@crm/lib/backend';
 import { registrationSchemeFor, vatSchemeFor } from '@crm/lib/backend';
@@ -29,7 +31,6 @@ import { companyErrorMessage } from '../../features/companies/lib/errors';
 import { CustomPropertyRows } from '../../features/properties/components/CustomPropertyRows';
 import { usePropertyDefinitions } from '../../features/properties/hooks/usePropertyDefinitions';
 import { dateFormat, dateTimeFormat } from '@crm/lib/format';
-const CONTACTS_PAGE = 25;
 
 const ACTION_LABEL: Record<string, string> = {
   create: 'Création',
@@ -50,10 +51,9 @@ export function CompanyDetailPage() {
     api.features.companies.queries.listCompanyActivity,
     companyId ? { companyId: id } : 'skip',
   );
-  const contacts = useAuthPaginatedQuery(
+  const contacts = useListQuery(
     api.features.leads.queries.listLeadsPaginated,
     companyId ? { companyIds: [id], sortField: 'recent', sortDirection: 'desc' } : 'skip',
-    { initialNumItems: CONTACTS_PAGE },
   );
   const { deleteCompany } = useCompanyActions();
   const lifecycle = useLifecycleConfig();
@@ -159,7 +159,10 @@ export function CompanyDetailPage() {
           <Card className="p-5">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[15px] font-bold text-ink">
-                Contacts <span className="font-normal text-faint">({company.contactCount})</span>
+                Contacts{' '}
+                <span className="font-normal text-faint">
+                  {contacts.total !== undefined && `(${contacts.total})`}
+                </span>
               </h2>
               <Link
                 to={`/leads?company=${company._id}`}
@@ -168,7 +171,7 @@ export function CompanyDetailPage() {
                 Voir dans les leads
               </Link>
             </div>
-            {contacts.status === 'LoadingFirstPage' ? (
+            {contacts.isLoading ? (
               <Spinner size="sm" />
             ) : contacts.results.length === 0 ? (
               <p className="text-sm text-faint">
@@ -207,16 +210,7 @@ export function CompanyDetailPage() {
                 })}
               </ul>
             )}
-            {contacts.status === 'CanLoadMore' && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-2"
-                onClick={() => contacts.loadMore(CONTACTS_PAGE)}
-              >
-                Charger plus
-              </Button>
-            )}
+            <ListMore {...contacts.pagination} />
           </Card>
         </div>
 

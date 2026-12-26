@@ -1,3 +1,6 @@
+import { applyRecipientFilter } from '../../src/features/leads/lib/leadFilters';
+import { evalFilter } from '../../convex/lib/filters/matching';
+import type { LeadAdvancedFilter, LeadStandardField } from '../../convex/_lib/validators/filters';
 import { describe, expect, test } from 'bun:test';
 import { countMatchingLeads } from '../../src/features/leads/lib/matchingLeads';
 
@@ -55,4 +58,62 @@ describe('counting the leads that match a filter', () => {
       ),
     ).rejects.toThrow('lost');
   });
+});
+
+test('campaign defaults preserve either name branch and require consent in both', () => {
+  const names: LeadAdvancedFilter = {
+    combinator: 'or',
+    groups: [
+      {
+        combinator: 'or',
+        rules: ['Nicolas', 'Julie'].map((value) => ({
+          field: { kind: 'standard', field: 'firstName' },
+          operator: 'contains',
+          value,
+        })),
+      },
+    ],
+  };
+  const filter = applyRecipientFilter(names, 'email', 'marketing');
+  const matches = (firstName: string, consent: boolean, email = 'contact@example.com') => {
+    const values: Partial<Record<LeadStandardField, string | string[]>> = {
+      firstName,
+      email,
+      marketingConsent: consent ? ['email'] : [],
+    };
+    return evalFilter(
+      (field) => (field.kind === 'standard' ? values[field.field] : undefined),
+      filter,
+    );
+  };
+  expect(matches('Nicolas', true)).toBe(true);
+  expect(matches('Julie', true)).toBe(true);
+  expect(matches('Anne', true)).toBe(false);
+  expect(matches('Julie', false)).toBe(false);
+  expect(matches('Nicolas', true, '')).toBe(false);
+  expect(applyRecipientFilter(filter, 'email', 'marketing')).toEqual(filter);
+});
+
+test('a phone constraint from Leads survives campaign initialization and a message type change', () => {
+  const fromLeads: LeadAdvancedFilter = {
+    combinator: 'and',
+    groups: [
+      {
+        combinator: 'and',
+        rules: [
+          {
+            field: { kind: 'standard', field: 'phone' },
+            operator: 'isNotEmpty',
+          },
+        ],
+      },
+    ],
+  };
+  const filter = applyRecipientFilter(fromLeads, 'email', 'marketing', undefined, 'initial');
+  expect(applyRecipientFilter(filter, 'email', 'marketing', undefined, 'initial')).toEqual(filter);
+  const changed = applyRecipientFilter(filter, 'email', 'transactional');
+  expect(changed.groups[0].rules.map((rule) => rule.field)).toEqual([
+    { kind: 'standard', field: 'email' },
+    { kind: 'standard', field: 'phone' },
+  ]);
 });

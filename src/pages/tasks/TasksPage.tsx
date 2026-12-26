@@ -1,6 +1,8 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth, useAuthPaginatedQuery, useAuthQuery } from '@crm/widgets';
+import { useAuth, useAuthQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type { ActivityRow, Id } from '@crm/lib/backend';
 import {
@@ -16,7 +18,6 @@ import {
   toast,
 } from '@crm/design-system';
 import { Plus, Upload } from 'lucide-react';
-import { useLastDefined } from '@crm/design-system/hooks/useLastDefined';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { useEmployees } from '../../lib/hooks/useEmployees';
 import { useTeams } from '../../lib/hooks/useTeams';
@@ -34,7 +35,6 @@ import {
   type TaskBucket,
 } from '../../features/activities/lib/buckets';
 
-const PAGE_SIZE = 30;
 const ME = '__me__';
 const SKELETON_ROWS = ['s1', 's2', 's3', 's4'];
 
@@ -60,14 +60,14 @@ export function TasksPage() {
   const bounds = useMemo(() => dayBounds(), []);
   const window = bucketWindow(bucket, bounds);
 
-  // The counts follow the scope: the last ones stand in while the new ones load, so the buttons do not blink to placeholders.
-  const counts = useLastDefined(
-    useAuthQuery(api.features.activities.queries.countTaskBuckets, { ownerId, teamId, ...bounds }),
-  );
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const counts = useAuthQuery(api.features.activities.queries.countTaskBuckets, {
+    ownerId,
+    teamId,
+    ...bounds,
+  });
+  const { results, isLoading, pagination } = useListQuery(
     api.features.activities.queries.listTasks,
     { ownerId, teamId, ...window },
-    { initialNumItems: PAGE_SIZE },
   );
 
   const setParam = (key: string, value: string) =>
@@ -176,7 +176,7 @@ export function TasksPage() {
         </div>
 
         <div className="rounded-xl border bg-card px-4 shadow-card">
-          {status === 'LoadingFirstPage' ? (
+          {isLoading ? (
             <div className="flex flex-col gap-2 py-3">
               {SKELETON_ROWS.map((row) => (
                 <Skeleton key={row} className="h-10 w-full" />
@@ -204,13 +204,7 @@ export function TasksPage() {
             </ul>
           )}
         </div>
-        {status === 'CanLoadMore' && (
-          <div className="flex justify-center">
-            <Button variant="ghost" onClick={() => loadMore(PAGE_SIZE)}>
-              Charger plus
-            </Button>
-          </div>
-        )}
+        <ListMore {...pagination} />
       </div>
 
       <ActivityFormDialog open={formOpen} onOpenChange={setFormOpen} />

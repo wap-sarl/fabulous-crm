@@ -2,29 +2,23 @@ import { paginationResultValidator } from 'convex/server';
 import { docOf } from '../../lib/shared/docs';
 import { lifecycleChangeSourceValidator } from '../../_lib/validators/lifecycle';
 import { v } from 'convex/values';
-import { pageSizeWithExclusions, sentByExcluded } from '../../lib/campaigns/sample';
+import { campaignAudiencePage } from '../../lib/campaigns/sample';
 import { paginationOptsValidator } from 'convex/server';
 import { countLiveLeadsByLifecycleStage, countLiveLeadsByOwner } from '../../lib/leads/aggregates';
 import { loadLifecycleConfig } from '../../lib/leads/lifecycle';
 import { ownerNamespaces } from '../../lib/roles/visibility';
 import { employeeQuery } from '../../_lib/auth';
-import { advancedFilterListIds } from '../../_lib/validators/filters';
 import type { QueryCtx } from '../../_generated/server';
 import type { Doc } from '../../_generated/dataModel';
 import { isNotDeleted } from '../../_lib/softDelete';
 import {
   filteredLeadsPage,
+  leadPageSize,
   sortDirectionValidator,
   sortFieldValidator,
 } from '../../lib/leads/tablePage';
-import { normalizeSearchText } from '../../lib/leads/search';
-import {
-  leadFilterArgs,
-  loadAdvancedListMembers,
-  loadListMemberIdsForLeads,
-  matchesLeadFilters,
-  loadFilterSubscriptionTypes,
-} from '../../lib/leads/tableFilters';
+import { leadSearch } from '../../lib/leads/search';
+import { leadFilterArgs } from '../../lib/leads/tableFilters';
 
 /** Each company of the page is read once, and all of them together. */
 async function withCompanyNames(ctx: QueryCtx, page: Doc<'leads'>[]) {
@@ -58,10 +52,6 @@ export const listLeadsPaginated = employeeQuery({
   },
 });
 
-const COUNT_PAGE = 2000;
-// Convex reads at most 1024 results of a search.
-const COUNT_SEARCH_PAGE = 1000;
-
 /** The leads a filter lists, counted by stage by the table's own selection: one tally per page. Without a filter, `countLeadsByLifecycleStage` knows without reading them. */
 export const countLeadsPaginated = employeeQuery({
   args: { paginationOpts: paginationOptsValidator, ...leadFilterArgs },
@@ -74,17 +64,8 @@ export const countLeadsPaginated = employeeQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    // Each list a filter names is a lookup per lead, and Convex allows 4096 reads a call.
-    const lists = (args.listIds?.length ?? 0) + advancedFilterListIds(args.advancedFilter).length;
-    const most = args.search ? COUNT_SEARCH_PAGE : COUNT_PAGE;
-    const numItems = Math.min(
-      args.paginationOpts.numItems,
-      Math.max(1, Math.floor(most / Math.max(1, lists))),
-    );
-    const result = await filteredLeadsPage(ctx, {
-      ...args,
-      paginationOpts: { ...args.paginationOpts, numItems },
-    });
+    const numItems = leadPageSize(args);
+    const result = await filteredLeadsPage(ctx, args);
     const byStage: Record<string, number> = {};
     for (const { lifecycleStage } of result.page) {
       if (lifecycleStage) byStage[lifecycleStage] = (byStage[lifecycleStage] ?? 0) + 1;
@@ -105,14 +86,15 @@ export const searchLeads = employeeQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const term = args.search ? normalizeSearchText(args.search) : '';
+    const { term, matches, empty } = leadSearch(args.search);
+    if (empty) return [];
     const rows = term
       ? await ctx.db
           .query('leads')
           .withSearchIndex('by_searchText', (q) => q.search('searchText', term))
           .take(20)
       : await ctx.db.query('leads').order('desc').take(20);
-    const leads = rows.filter(isNotDeleted).slice(0, 10);
+    const leads = rows.filter(isNotDeleted).filter(matches).slice(0, 10);
     const companyNames = new Map<string, string | null>();
     const out = [];
     for (const l of leads) {
@@ -320,6 +302,7 @@ export const matchingLeadsPage = employeeQuery({
   args: {
     ...leadFilterArgs,
     cursor: v.union(v.string(), v.null()),
+    subscriptionTypeId: v.optional(v.id('subscriptionTypes')),
     // Contacts with a send in these campaigns are no match: the count of a campaign that excludes them.
     excludeCampaignIds: v.optional(v.array(v.id('campaigns'))),
   },
@@ -329,29 +312,14 @@ export const matchingLeadsPage = employeeQuery({
     withPhone: v.number(),
     cursor: v.union(v.string(), v.null()),
   }),
-  handler: async (ctx, { cursor, excludeCampaignIds, ...filters }) => {
-    const page = await ctx.db.query('leads').paginate({
+  handler: async (ctx, { cursor, excludeCampaignIds, subscriptionTypeId, ...filters }) => {
+    const page = await campaignAudiencePage(ctx, filters, {
       cursor,
-      numItems: pageSizeWithExclusions(MATCHING_PAGE, excludeCampaignIds?.length ?? 0),
+      batchSize: MATCHING_PAGE,
+      subscriptionTypeId,
+      excludeCampaignIds,
     });
-    const pageIds = page.page.map((lead) => lead._id);
-    const listMemberIds = await loadListMemberIdsForLeads(ctx, filters.listIds, pageIds);
-    const advancedListMembers = await loadAdvancedListMembers(ctx, filters.advancedFilter, pageIds);
-    const subscriptionTypes = await loadFilterSubscriptionTypes(ctx, filters.advancedFilter);
-    const matching = [];
-    for (const lead of page.page) {
-      const matches = matchesLeadFilters(lead, {
-        ...filters,
-        listMemberIds,
-        advancedListMembers,
-        subscriptionTypes,
-      });
-      if (!matches) continue;
-      if (excludeCampaignIds?.length && (await sentByExcluded(ctx, lead._id, excludeCampaignIds))) {
-        continue;
-      }
-      matching.push(lead);
-    }
+    const matching = page.page;
     return {
       leadIds: matching.map((lead) => lead._id),
       withEmail: matching.filter((lead) => !!lead.email).length,
