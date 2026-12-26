@@ -1,7 +1,7 @@
 /** Imported from any runtime, so this must never import nodemailer, which is node-only: the SMTP transport lives in lib/email/smtp.ts. */
 
 import { refusal } from '../../_lib/refusal';
-import type { AppConfig } from '../../_lib/validators/appConfig';
+import { type AppConfig, DEFAULT_ORGANIZATION_NAME } from '../../_lib/validators/appConfig';
 import type { CampaignChannel } from '../../_lib/validators/crm';
 import { messagingPlugins } from '../plugins/registry';
 import { decryptSecret } from '../security/crypto';
@@ -26,7 +26,10 @@ export type ResolvedEmailProvider = { key: string; sender: EmailSender } & (
 
 /** Accepts the full config document as well as the validator type. */
 type ConfigLike =
-  | Pick<AppConfig, 'email' | 'senderEmail' | 'senderName' | 'plugins' | 'messaging'>
+  | Pick<
+      AppConfig,
+      'email' | 'organizationName' | 'senderEmail' | 'senderName' | 'plugins' | 'messaging'
+    >
   | null
   | undefined;
 
@@ -94,9 +97,13 @@ export function requireProvider(
   });
 }
 
+/** Who an e-mail comes from. The name is the sender name of the settings, else the environment's, else the organisation's, else the product's; a blank one counts as missing, so the From header never carries an empty name. */
 function senderOf(cfg: ConfigLike): EmailSender {
+  const name = [cfg?.senderName, process.env.EMAIL_SENDER_NAME, cfg?.organizationName]
+    .map((candidate) => candidate?.trim())
+    .find(Boolean);
   return {
-    name: cfg?.senderName || process.env.EMAIL_SENDER_NAME || 'CRM',
+    name: name ?? DEFAULT_ORGANIZATION_NAME,
     email: cfg?.senderEmail || process.env.EMAIL_SENDER_EMAIL || 'noreply@example.com',
   };
 }

@@ -893,7 +893,7 @@ d'environnement du conteneur — pas de rebuild par environnement.
 | `CRM_APP_URL` | ~~déprécié~~ | Ancien nom de l'origine SPA — repli si `SITE_URL` est absente. Utiliser `SITE_URL`. |
 | `DEV_WHITELIST_EMAILS` | dev | Liste blanche emails (séparée par virgules) : tout envoi d'e-mail vers un destinataire hors liste est bloqué ; vide = tout passe (comportement prod) |
 | `DEV_WHITELIST_PHONES` | dev | Liste blanche numéros (séparée par virgules, format E.164 ex. `+33612345678`) : tout envoi de SMS vers un numéro hors liste est bloqué ; vide = tout passe (comportement prod) |
-| `EMAIL_SENDER_NAME` | prod | Nom d'expéditeur des emails (défaut `CRM`) — secours si non défini dans la config runtime |
+| `EMAIL_SENDER_NAME` | prod | Nom d'expéditeur des emails (défaut `Fabulous CRM`) — secours si non défini dans la config runtime |
 | `EMAIL_SENDER_EMAIL` | prod | Adresse d'expéditeur des emails (défaut `noreply@example.com`) — le domaine doit être vérifié chez le fournisseur ; secours si non défini dans la config runtime |
 | `SECRETS_KEY` | non (**oui** en hébergement) | Clé maître, 32 octets en hexadécimal, qui chiffre les secrets stockés dans `appConfig` (identifiants et jetons des plugins d'envoi et de téléphonie, mot de passe SMTP, secrets des fournisseurs sociaux et SSO) en AES-256-GCM avant écriture ; ils ne sont déchiffrés qu'au point d'usage, jamais renvoyés au navigateur. Absente : les secrets restent en clair, avec un avertissement dans les journaux au premier écrit. Générer avec `bunx convex env set SECRETS_KEY $(openssl rand -hex 32)`, puis chiffrer l'existant avec `bunx convex run migrations:run '{"fn":"migrations:encryptAppConfigSecrets"}'`. Rotation : `docs/secrets.md`. |
 | `SECRETS_KEY_NEXT` | non | Nouvelle clé pendant une rotation : les écritures l'utilisent, les lectures essaient les deux. Voir `docs/secrets.md`. |
@@ -1237,7 +1237,7 @@ Procédure complète pour lancer l'image en local et arriver jusqu'à l'assistan
    bunx convex env set SITE_URL https://crm.example.com            # requis (auth) : origine SPA + base des liens email/consentement
    bunx convex env set BETTER_AUTH_SECRET $(openssl rand -hex 32)  # requis en prod : signature des sessions
    bunx convex env set EMAIL_SENDER_EMAIL noreply@example.com      # expéditeur vérifié chez le fournisseur
-   bunx convex env set EMAIL_SENDER_NAME "CRM"
+   bunx convex env set EMAIL_SENDER_NAME "Fabulous CRM"
    bunx convex env set FHIR_API_KEY <clé>                          # optionnel : vérif. RPPS (Annuaire Santé)
    ```
    Le premier administrateur se connecte ensuite par un code reçu par e-mail :

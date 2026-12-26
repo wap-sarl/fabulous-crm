@@ -77,7 +77,7 @@ describe('settings: the plain fields', () => {
         organizationName: 'Acme',
         appUrl: 'https://crm.acme.example///',
         senderEmail: '  CRM@Acme.Example ',
-        senderName: 'Acme CRM',
+        senderName: '  Acme CRM ',
         primaryColor: '#AABBCC',
         magicLinkEnabled: false,
       }),

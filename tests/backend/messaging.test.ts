@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
+import { PRODUCT_NAME } from '../../src/lib/brand';
 import {
   pickProvider,
   requireProvider,
@@ -20,7 +21,7 @@ import {
   WEBHOOK_TOKEN,
 } from './helpers';
 
-const ENV = ['CONVEX_SITE_URL', 'SECRETS_KEY'] as const;
+const ENV = ['CONVEX_SITE_URL', 'SECRETS_KEY', 'EMAIL_SENDER_NAME', 'EMAIL_SENDER_EMAIL'] as const;
 const SITE = 'https://crm-123.convex.site';
 const HOOK = `${SITE}/webhooks/messaging/brevo`;
 const API = 'https://api.brevo.com/v3';
@@ -290,7 +291,7 @@ describe('a connected messaging plugin', () => {
 
 describe('the provider a send goes through', () => {
   const smtp = { smtpHost: 'smtp.example.com', smtpUser: 'u', smtpPass: 'p' };
-  const base = { senderEmail: 'from@crm.local', senderName: 'CRM' };
+  const base = { organizationName: 'WAP', senderEmail: 'from@crm.local', senderName: 'CRM' };
 
   test('the default of the settings, else the first that can send; one that was chosen is that one or none', () => {
     const both = { ...base, ...brevoConfig(), email: smtp };
@@ -322,6 +323,40 @@ describe('the provider a send goes through', () => {
         webhookToken: WEBHOOK_TOKEN,
       },
     });
+  });
+
+  test('the sender is named by the settings, else by the environment, else after the organisation, else after the product', async () => {
+    const nameOf = async (senderName: string, organizationName = 'WAP') =>
+      (await resolveEmailProvider({ ...base, senderName, organizationName, email: smtp }))?.sender
+        .name;
+    delete process.env.EMAIL_SENDER_NAME;
+    expect(await nameOf('', '')).toBe(PRODUCT_NAME);
+    expect(await nameOf('')).toBe('WAP');
+    process.env.EMAIL_SENDER_NAME = 'Clinique Nord';
+    expect(await nameOf('')).toBe('Clinique Nord');
+    expect(await nameOf('Acme')).toBe('Acme');
+  });
+
+  test('a blank sender name counts as missing, wherever it comes from', async () => {
+    const nameOf = async (senderName: string, organizationName = 'WAP') =>
+      (await resolveEmailProvider({ ...base, senderName, organizationName, email: smtp }))?.sender
+        .name;
+    process.env.EMAIL_SENDER_NAME = ' ';
+    expect(await nameOf('  ', ' ')).toBe(PRODUCT_NAME);
+    expect(await nameOf('  ')).toBe('WAP');
+    process.env.EMAIL_SENDER_NAME = ' Clinique Nord ';
+    expect(await nameOf('  ')).toBe('Clinique Nord');
+    expect(await nameOf(' Acme ')).toBe('Acme');
+  });
+
+  test('the sender writes from the address of the settings, else from the environment’s, else from a placeholder', async () => {
+    const addressOf = async (senderEmail: string) =>
+      (await resolveEmailProvider({ ...base, senderEmail, email: smtp }))?.sender.email;
+    delete process.env.EMAIL_SENDER_EMAIL;
+    expect(await addressOf('')).toBe('noreply@example.com');
+    process.env.EMAIL_SENDER_EMAIL = 'env@crm.local';
+    expect(await addressOf('')).toBe('env@crm.local');
+    expect(await addressOf('from@crm.local')).toBe('from@crm.local');
   });
 
   test('a campaign keeps the one it was created with, whatever the default becomes, and is not resent once it is gone', async () => {
