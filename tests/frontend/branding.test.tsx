@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Logo } from '../../src/design-system/components/brand/logo';
 import { DEFAULT_PRIMARY_COLOR } from '../../src/lib/brand';
 import { applyPrimaryColor } from '../../src/widgets/config/applyThemeColor';
+
+const THEME = readFileSync(join(import.meta.dir, '../../src/design-system/theme.css'), 'utf8');
 
 describe('Fabulous CRM branding', () => {
   test('uses the complete wordmark on both backgrounds without a workspace brand', () => {
@@ -26,6 +30,15 @@ describe('Fabulous CRM branding', () => {
     expect(custom).toContain('Atelier Nord');
     expect(custom).not.toContain('Fabulous CRM');
     expect(custom).not.toContain('favicon.svg');
+  });
+
+  test('the default accent the code names is the one the stylesheet paints', () => {
+    expect(THEME.match(/--primary: (#[0-9a-f]{6});/)?.[1]).toBe(DEFAULT_PRIMARY_COLOR);
+  });
+
+  test('a link is underlined at rest: graphite on graphite text, its colour alone does not show it', () => {
+    const link = THEME.slice(THEME.indexOf('@utility text-link {'));
+    expect(link.slice(0, link.indexOf('\n}\n'))).toContain('text-decoration-line: underline;');
   });
 
   test('selecting Graphite after a custom accent restores the complete CSS palette', () => {

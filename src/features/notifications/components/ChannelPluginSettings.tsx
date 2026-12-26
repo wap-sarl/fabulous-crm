@@ -43,7 +43,7 @@ export function ChannelPluginSettings({ channel }: { channel: string }) {
         <h2 className="text-[15px] font-bold text-ink">Tester le canal</h2>
         <p className="mt-1 text-sm text-soft">
           Envoie un message de test à votre propre destination, celle de{' '}
-          <Link to="/settings/notifications" className="text-primary hover:underline">
+          <Link to="/settings/notifications" className="text-link">
             Paramètres → Notifications
           </Link>
           , où chaque personne peut aussi tester la sienne.

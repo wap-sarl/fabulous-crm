@@ -127,7 +127,7 @@ export function LeadDetailPage() {
                 {company ? (
                   <Link
                     to={`/companies/${company._id}`}
-                    className="text-primary hover:underline"
+                    className="text-link"
                     data-testid="lead-company-link"
                   >
                     {company.name}

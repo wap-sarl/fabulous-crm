@@ -138,7 +138,8 @@
   --placeholder: #8e8e93;
   --ghost: #48484a;
 
-  --chart-1: var(--primary);
+  /* Lightened: a dark brand colour set at runtime would vanish on a dark card. */
+  --chart-1: color-mix(in oklab, var(--primary) 45%, white);
   --chart-2: #30d158;
   --chart-3: #ff9f0a;
   --chart-4: #5e5ce6;
@@ -302,6 +303,17 @@
   input::placeholder,
   textarea::placeholder {
     color: var(--placeholder);
+  }
+}
+
+/* A link in running text or beside it. Underlined at rest: the accent may be as dark as the text around it, and a touch screen has no hover. */
+@utility text-link {
+  color: var(--primary);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
   }
 }
 

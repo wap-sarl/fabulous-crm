@@ -172,7 +172,7 @@ export function DealDetailPage() {
               <KeyValueRow label="Propriétaires">{deal.ownerNames.join(', ') || '—'}</KeyValueRow>
               <KeyValueRow label="Lead">
                 {deal.leadId ? (
-                  <Link to={`/leads/${deal.leadId}`} className="text-primary hover:underline">
+                  <Link to={`/leads/${deal.leadId}`} className="text-link">
                     {deal.leadName ?? 'Lead'}
                   </Link>
                 ) : (
@@ -181,10 +181,7 @@ export function DealDetailPage() {
               </KeyValueRow>
               <KeyValueRow label="Campagne d’origine">
                 {deal.sourceCampaignId ? (
-                  <Link
-                    to={`/campaigns/${deal.sourceCampaignId}`}
-                    className="text-primary hover:underline"
-                  >
+                  <Link to={`/campaigns/${deal.sourceCampaignId}`} className="text-link">
                     {sourceCampaignName ?? 'Campagne'}
                   </Link>
                 ) : (

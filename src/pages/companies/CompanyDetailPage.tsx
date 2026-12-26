@@ -132,12 +132,7 @@ export function CompanyDetailPage() {
               </KeyValueRow>
               <KeyValueRow label="Site web">
                 {company.website ? (
-                  <a
-                    href={company.website}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-primary hover:underline"
-                  >
+                  <a href={company.website} target="_blank" rel="noreferrer" className="text-link">
                     {company.website}
                   </a>
                 ) : (
@@ -168,7 +163,7 @@ export function CompanyDetailPage() {
               </h2>
               <Link
                 to={`/leads?company=${company._id}`}
-                className="text-[13px] font-medium text-primary hover:underline"
+                className="text-[13px] font-medium text-link"
               >
                 Voir dans les leads
               </Link>

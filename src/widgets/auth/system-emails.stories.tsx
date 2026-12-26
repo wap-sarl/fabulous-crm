@@ -18,7 +18,7 @@ const LOGO =
   );
 
 const DEFAULT_BRAND: EmailBrand = {
-  organizationName: 'CRM',
+  organizationName: 'Fabulous CRM',
   appUrl: 'https://crm.example.com',
 };
 

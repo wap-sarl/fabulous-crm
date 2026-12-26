@@ -7,7 +7,7 @@ import { applyPrimaryColor, resetPrimaryColor } from './applyThemeColor';
 export function BrandingHead() {
   const { config } = usePublicConfig();
   const faviconUrl = config?.faviconUrl ?? null;
-  const organizationName = config?.setupComplete ? config.organizationName : PRODUCT_NAME;
+  const organizationName = (config?.setupComplete && config.organizationName) || PRODUCT_NAME;
   const primaryColor = config?.primaryColor;
 
   useEffect(() => {

@@ -17,7 +17,7 @@ export function RequirePlugin({ plugin }: { plugin: PluginKey }) {
         <p>Le plugin « {name} » n’est pas installé.</p>
         {user?.access.settings && (
           <p className="mt-2">
-            <Link to={PLUGINS_SETTINGS_PATH} className="text-primary hover:underline">
+            <Link to={PLUGINS_SETTINGS_PATH} className="text-link">
               Ouvrir la page Plugins
             </Link>
           </p>

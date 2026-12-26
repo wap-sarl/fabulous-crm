@@ -1,5 +1,9 @@
 import { v } from 'convex/values';
-import { DEFAULT_TASKS_DUE_HOUR, DEFAULT_TIMEZONE } from '../../_lib/validators/appConfig';
+import {
+  DEFAULT_ORGANIZATION_NAME,
+  DEFAULT_TASKS_DUE_HOUR,
+  DEFAULT_TIMEZONE,
+} from '../../_lib/validators/appConfig';
 import { retentionPolicyValidator } from '../../_lib/validators/retention';
 import { trackingModeValidator } from '../../_lib/validators/tracking';
 import { connectorProviderValidator } from '../../_lib/validators/connectors';
@@ -31,7 +35,8 @@ export const getPublicConfig = query({
     return {
       ...(await extensions.publicConfig(ctx)),
       setupComplete,
-      organizationName: cfg?.organizationName ?? 'CRM',
+      // The product's own name when the deployment has none: no config yet, or an empty name.
+      organizationName: cfg?.organizationName || DEFAULT_ORGANIZATION_NAME,
       // Where a scheduled campaign's time is read and shown.
       timezone: cfg?.timezone ?? DEFAULT_TIMEZONE,
       // Short-lived URLs, public so the login page and the runtime favicon can render before sign-in.

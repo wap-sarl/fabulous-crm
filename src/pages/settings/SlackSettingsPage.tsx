@@ -21,7 +21,7 @@ export function SlackSettingsPage() {
                 href="https://api.slack.com/apps"
                 target="_blank"
                 rel="noreferrer"
-                className="text-primary hover:underline"
+                className="text-link"
               >
                 api.slack.com/apps
               </a>{' '}

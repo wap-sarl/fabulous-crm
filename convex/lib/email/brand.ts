@@ -1,6 +1,7 @@
 import type { StorageReader } from 'convex/server';
 import type { Doc } from '../../_generated/dataModel';
 import type { EmailBrand, EmailLogo } from '../../auth/emailTemplates';
+import { DEFAULT_ORGANIZATION_NAME } from '../../_lib/validators/appConfig';
 import { appUrlOf } from '../config/appUrl';
 
 /** What Gmail, Outlook and the rest all display: no SVG, no WebP. */
@@ -23,7 +24,7 @@ export async function emailBrandOf(
   cfg: Doc<'appConfig'> | null | undefined,
 ): Promise<EmailBrand> {
   return {
-    organizationName: cfg?.organizationName || 'CRM',
+    organizationName: cfg?.organizationName || DEFAULT_ORGANIZATION_NAME,
     logo: cfg ? await mailLogoOf(ctx, cfg) : null,
     primaryColor: cfg?.primaryColor ?? null,
     appUrl: appUrlOf(cfg),

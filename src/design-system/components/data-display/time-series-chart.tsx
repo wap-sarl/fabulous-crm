@@ -69,7 +69,7 @@ function TimeSeriesChart({
           x2={VIEW_W - PAD_X}
           y1={y}
           y2={y}
-          stroke="#EEF0F3"
+          stroke="var(--border)"
           strokeWidth={1}
         />
       ))}
@@ -84,7 +84,7 @@ function TimeSeriesChart({
       />
       {coords.map((c, i) => (
         <g key={c.x}>
-          <circle cx={c.x} cy={c.y} r={3} fill="#fff" stroke={color} strokeWidth={2} />
+          <circle cx={c.x} cy={c.y} r={3} fill="var(--card)" stroke={color} strokeWidth={2} />
           {i % labelStep === 0 && (
             <text
               x={c.x}

@@ -7,7 +7,7 @@ export const EMAIL_PALETTE = {
   body: '#3a3f4a',
   soft: '#5b6270',
   faint: '#98a0ad',
-  primary: '#5b50f5',
+  primary: '#242932',
 } as const;
 
 /** Mail clients load no web font: the system stack, as the app falls back to it. */
