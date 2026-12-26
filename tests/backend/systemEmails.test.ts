@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
+import { DEFAULT_PRIMARY_COLOR, PRODUCT_NAME } from '../../src/lib/brand';
 import {
   type EmailBrand,
   INVITE_EMAIL,
@@ -58,7 +59,8 @@ describe('the system e-mails', () => {
     expect(html).toMatch(/<span[^>]*font-weight: 700[^>]*>Clinique Nord<\/span>/);
   });
 
-  test('the configured accent edges the card and fills the button; the theme’s violet when none is set', () => {
+  test('the configured accent edges the card and fills the button; the theme’s graphite, the one the settings show as selected, when none is set', () => {
+    expect(EMAIL_PALETTE.primary).toBe(DEFAULT_PRIMARY_COLOR);
     const branded = generateEmailHtml(LOGIN_EMAIL, BRAND, LINK);
     expect(branded).toContain('<td height="4" bgcolor="#003c55"');
     const plain = generateEmailHtml(LOGIN_EMAIL, { ...BRAND, primaryColor: null }, LINK);
@@ -189,9 +191,9 @@ describe('the brand read from the configuration', () => {
     }
   });
 
-  test('no configuration at all: the CRM by its name, the origin of the deployment', async () => {
+  test('no configuration at all: the product by its name, the origin of the deployment', async () => {
     const brand = await emailBrandOf(ctx, null);
-    expect(brand.organizationName).toBe('CRM');
+    expect(brand.organizationName).toBe(PRODUCT_NAME);
     expect(brand.logo).toBeNull();
     expect(brand.primaryColor).toBeNull();
   });

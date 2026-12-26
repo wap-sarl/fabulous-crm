@@ -54,7 +54,7 @@ export function NotificationsMenu() {
           <Link
             to="/notifications"
             onClick={() => setOpen(false)}
-            className="text-[13px] font-medium text-primary hover:underline"
+            className="text-[13px] font-medium text-link"
           >
             Tout voir
           </Link>

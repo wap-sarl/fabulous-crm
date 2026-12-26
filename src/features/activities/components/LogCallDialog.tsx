@@ -90,7 +90,7 @@ function LogCallBody({ links, onOpenChange }: Omit<LogCallDialogProps, 'open'>) 
                 data-testid={`call-outcome-${o}`}
                 className={
                   outcome === o
-                    ? 'rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-white'
+                    ? 'rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground'
                     : 'rounded-md bg-muted px-2.5 py-1.5 text-xs font-medium text-soft hover:bg-input'
                 }
               >

@@ -39,13 +39,9 @@ import { Eye, Pencil, Send } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { CAMPAIGN_STATUSES, DEAL_STATUSES, SEND_STATUSES } from '../../lib/constants';
 
-const ACCENT_SWATCHES: { varName: string; color: string }[] = [
-  { varName: '--primary-soft', color: '#EEEDFE' },
-  { varName: '--primary', color: '#5B50F5' },
-  { varName: '--primary-strong', color: '#4B41E0' },
-];
+const ACCENT_SWATCHES = ['--primary-soft', '--primary', '--primary-strong', '--brand-point'];
 
-const NEUTRAL_RAMP = ['#16181D', '#5B6270', '#98A0AD', '#EAECF0', '#F6F7F9'];
+const NEUTRAL_RAMP = ['#16172B', '#5B6270', '#98A0AD', '#E1E4EC', '#F6F7F9'];
 
 const TYPE_SPECIMENS: { caption: string; className: string; text: string }[] = [
   {
@@ -157,8 +153,8 @@ export function DesignSystemPage() {
         <Section title="Couleurs">
           <div className="flex flex-col gap-5">
             <div className="flex flex-wrap gap-4">
-              {ACCENT_SWATCHES.map((s) => (
-                <Swatch key={s.varName} color={s.color} label={s.varName} />
+              {ACCENT_SWATCHES.map((name) => (
+                <Swatch key={name} color={`var(${name})`} label={name} />
               ))}
             </div>
             <div className="flex flex-wrap gap-4">
@@ -395,9 +391,9 @@ export function DesignSystemPage() {
 
         <Section title="Entonnoir">
           <div className="flex flex-col gap-4">
-            <FunnelBar label="Leads contactés" count={4820} percent={100} color="#6A4BF0" />
-            <FunnelBar label="Intéressés" count={1930} percent={40} color="#4B41E0" />
-            <FunnelBar label="Convertis" count={412} percent={8.5} color="#12A150" />
+            <FunnelBar label="Leads contactés" count={4820} percent={100} />
+            <FunnelBar label="Intéressés" count={1930} percent={40} color="var(--chart-5)" />
+            <FunnelBar label="Convertis" count={412} percent={8.5} color="var(--chart-2)" />
           </div>
         </Section>
 
@@ -429,7 +425,7 @@ export function DesignSystemPage() {
                 </DialogDescription>
               </DialogHeader>
               <p className="text-sm text-body">
-                Ce contenu est un exemple statique du design system Cadence.
+                Ce contenu est un exemple statique du design system de Fabulous CRM.
               </p>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setDialogOpen(false)}>

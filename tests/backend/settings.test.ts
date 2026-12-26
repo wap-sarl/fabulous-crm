@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { api } from '../../convex/_generated/api';
 import type { Doc } from '../../convex/_generated/dataModel';
+import { PRODUCT_NAME } from '../../src/lib/brand';
 import {
   ATTACHMENT_MAX_BYTES_CEILING,
   DEFAULT_ATTACHMENT_MAX_BYTES,
@@ -40,6 +41,26 @@ async function lastAudit(t: T) {
   if (!audit) throw new Error('no audit row');
   return { ...audit, metadata: audit.metadata as { fields: string[] } & Record<string, unknown> };
 }
+
+describe('the name a deployment shows before sign-in', () => {
+  const publicName = async (t: T) =>
+    (await t.query(api.features.config.queries.getPublicConfig, {})).organizationName;
+
+  test('a deployment that predates the wizard, with users and no configuration, goes by the name of the product', async () => {
+    const t = createTestConvex();
+    await seedEmployee(t, { email: 'admin@example.com', role: 'admin' });
+    const config = await t.query(api.features.config.queries.getPublicConfig, {});
+    expect(config.setupComplete).toBe(true);
+    expect(config.organizationName).toBe(PRODUCT_NAME);
+  });
+
+  test('an empty name is no name; a given one is kept', async () => {
+    const { t, update } = await setup({ organizationName: '' });
+    expect(await publicName(t)).toBe(PRODUCT_NAME);
+    await update({ organizationName: 'Clinique Nord' });
+    expect(await publicName(t)).toBe('Clinique Nord');
+  });
+});
 
 describe('settings: the plain fields', () => {
   test('each field given is written as it is kept, the others stay, and the audit names what was given', async () => {

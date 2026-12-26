@@ -135,8 +135,8 @@ function AppRoutes() {
               <PublicRoute redirectTo="/leads">
                 <LoginPage
                   homePath="/leads"
-                  title="CRM"
-                  subtitle="Connectez-vous à votre espace CRM"
+                  title="Connexion"
+                  subtitle="Accédez à votre espace de travail."
                 />
               </PublicRoute>
             }

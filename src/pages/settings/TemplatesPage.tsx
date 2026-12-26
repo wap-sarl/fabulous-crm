@@ -352,7 +352,7 @@ function CategoryChip({
       className={cn(
         'rounded-full border px-3 py-1 text-xs font-medium transition',
         active
-          ? 'border-primary bg-primary text-white'
+          ? 'border-primary bg-primary text-primary-foreground'
           : 'border-border text-soft hover:bg-muted hover:text-ink',
       )}
     >

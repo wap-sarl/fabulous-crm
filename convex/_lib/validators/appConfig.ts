@@ -67,6 +67,8 @@ export type EmailConfig = Infer<typeof emailConfigValidator>;
 
 /** A singleton: the setup wizard creates it (convex/setup/mutations.ts), or convex/seed/bootstrapConfig.ts backfills it on an existing deployment. */
 export const DEFAULT_TIMEZONE = 'Europe/Paris';
+/** What a deployment without a name goes by: the product's, as `PRODUCT_NAME` in src/lib/brand.ts. */
+export const DEFAULT_ORGANIZATION_NAME = 'Fabulous CRM';
 /** The hour, in that time zone, at which each person is told of their tasks due today. */
 export const DEFAULT_TASKS_DUE_HOUR = 8;
 /** An IANA name the runtime knows; the browser and the server agree on them. */

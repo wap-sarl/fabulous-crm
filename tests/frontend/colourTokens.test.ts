@@ -27,6 +27,19 @@ test('a page or a feature paints with the tokens of the theme, never with a colo
   expect(painted).toEqual([]);
 });
 
+test('a link takes the link style of the theme, never the accent with an underline on hover only', () => {
+  const hoverOnly = [
+    ...sourcesOf('src/pages'),
+    ...sourcesOf('src/features'),
+    ...sourcesOf('src/widgets'),
+  ].filter((path) =>
+    /text-primary[^"'`]*hover:underline|hover:underline[^"'`]*text-primary/.test(
+      readFileSync(join(ROOT, path), 'utf8'),
+    ),
+  );
+  expect(hoverOnly).toEqual([]);
+});
+
 test('a token a class names is a token the theme defines', () => {
   const theme = readFileSync(join(ROOT, 'src/design-system/theme.css'), 'utf8');
   const root = theme.slice(theme.indexOf(':root'), theme.indexOf('@theme inline'));

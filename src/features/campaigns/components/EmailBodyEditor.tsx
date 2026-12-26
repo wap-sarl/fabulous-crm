@@ -300,7 +300,7 @@ function ToolbarButton({ icon: Icon, label, active, onClick }: ToolbarButtonProp
       className={cn(
         'inline-flex size-8 items-center justify-center rounded-md transition',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-soft',
-        active ? 'bg-primary text-white' : 'text-faint hover:bg-muted hover:text-ink',
+        active ? 'bg-primary text-primary-foreground' : 'text-faint hover:bg-muted hover:text-ink',
       )}
     >
       <Icon className="size-4" aria-hidden="true" />

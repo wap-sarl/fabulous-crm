@@ -135,7 +135,7 @@ export function LandingPageEditorPage() {
                 href={data.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
+                className="inline-flex items-center gap-1 font-mono text-xs text-link"
               >
                 {data.url}
                 <ExternalLink className="size-3" aria-hidden />

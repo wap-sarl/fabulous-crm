@@ -2,7 +2,7 @@ import { cn } from '../../theme/utils';
 
 /** The 8 bg/fg pairs from the design, cycled deterministically by name. */
 const AVATAR_PALETTE: { bg: string; fg: string }[] = [
-  { bg: '#EEEDFE', fg: '#4B41E0' },
+  { bg: 'var(--primary-soft)', fg: 'var(--primary-strong)' },
   { bg: '#E7F0FF', fg: '#1D6BE0' },
   { bg: '#E3F6EC', fg: '#0C8A43' },
   { bg: '#FCF1DD', fg: '#B4740A' },

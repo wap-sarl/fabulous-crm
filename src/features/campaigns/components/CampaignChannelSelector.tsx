@@ -62,7 +62,9 @@ export function CampaignChannelSelector({ value, onChange, smsAvailable = true }
             <span
               className={cn(
                 'flex size-10 shrink-0 items-center justify-center rounded-lg transition',
-                selected && !disabled ? 'bg-primary text-white' : 'bg-muted text-faint',
+                selected && !disabled
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-faint',
               )}
             >
               <Icon className="size-5" aria-hidden="true" />

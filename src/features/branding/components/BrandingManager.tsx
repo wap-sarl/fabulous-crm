@@ -28,11 +28,13 @@ export function BrandingManager() {
   const [error, setError] = useState<string | null>(null);
 
   // BrandingHead only re-applies when the saved config changes, so an unsaved preview must be reverted on leaving or it lingers app-wide.
-  const persisted = config?.primaryColor ?? null;
+  // Undefined while the config loads: nothing was previewed yet, and the saved accent is still unknown.
+  const persisted = config === undefined ? undefined : (config?.primaryColor ?? null);
   const persistedRef = useRef(persisted);
   persistedRef.current = persisted;
   useEffect(
     () => () => {
+      if (persistedRef.current === undefined) return;
       if (persistedRef.current) applyPrimaryColor(persistedRef.current);
       else resetPrimaryColor();
     },

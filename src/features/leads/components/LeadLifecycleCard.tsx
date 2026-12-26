@@ -44,7 +44,7 @@ export const LeadLifecycleCard = memo(function LeadLifecycleCard({
               key={stage.key}
               className={
                 current
-                  ? 'rounded-md bg-primary px-2 py-1 text-xs font-semibold text-white'
+                  ? 'rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground'
                   : reached
                     ? 'rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary'
                     : 'rounded-md bg-muted px-2 py-1 text-xs font-medium text-faint'

@@ -1,42 +1,69 @@
 import type * as React from 'react';
+import { PRODUCT_NAME } from '@crm/lib/brand';
 import { cn } from '../../theme/utils';
-import { LogoIcon } from './logo-icon';
 
 interface LogoProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** 'light' is for dark backgrounds, 'dark' for light ones. */
+  /** Follow the app theme unless a surface explicitly needs a light or dark mark. */
   variant?: 'light' | 'dark';
-  /** Custom brand mark URL; falls back to the gradient tile when omitted/null. */
+  /** Custom workspace mark, displayed alongside the organisation name. */
   src?: string | null;
-  /** Wordmark text; defaults to "CRM". */
   label?: string;
 }
 
 function Logo({
   className,
-  variant = 'dark',
+  variant,
   src,
-  label = 'CRM',
+  label,
   ref,
   ...props
 }: LogoProps & { ref?: React.Ref<HTMLDivElement> }) {
+  const light = variant === 'light';
+  const name = label?.trim() || PRODUCT_NAME;
   return (
-    <div ref={ref} className={cn('flex items-center gap-[11px]', className)} {...props}>
-      <LogoIcon variant={variant} src={src} />
-      <div className="leading-tight">
-        <div
-          className={cn('text-[15px] font-bold', variant === 'light' ? 'text-white' : 'text-ink')}
-        >
-          {label}
-        </div>
-        <div
-          className={cn(
-            'font-mono text-[10px]',
-            variant === 'light' ? 'text-white/60' : 'text-placeholder',
+    <div ref={ref} className={cn('flex min-w-0 items-center gap-[11px]', className)} {...props}>
+      {!src && name === PRODUCT_NAME ? (
+        <>
+          {variant !== 'light' && (
+            <img
+              src="/fabulous-crm.svg"
+              alt={PRODUCT_NAME}
+              width={180}
+              height={30}
+              className={cn('h-auto max-w-full', !variant && 'dark:hidden')}
+            />
           )}
-        >
-          espace de travail
-        </div>
-      </div>
+          {variant !== 'dark' && (
+            <img
+              src="/fabulous-crm-light.svg"
+              alt={PRODUCT_NAME}
+              width={180}
+              height={30}
+              className={cn('h-auto max-w-full', !variant && 'hidden dark:block')}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <img
+            src={src || '/favicon.svg'}
+            alt=""
+            width={33}
+            height={33}
+            className="size-[33px] shrink-0 rounded-lg object-contain"
+          />
+          <div className="min-w-0 leading-tight">
+            <div
+              className={cn('truncate text-[15px] font-bold', light ? 'text-white' : 'text-ink')}
+            >
+              {name}
+            </div>
+            <div className={cn('text-xs', light ? 'text-white/70' : 'text-soft')}>
+              {src ? 'Espace de travail' : PRODUCT_NAME}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

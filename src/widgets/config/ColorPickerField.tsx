@@ -2,20 +2,18 @@ import { useEffect, useId, useState } from 'react';
 import { Input, Label, cn } from '@crm/design-system';
 import { Check } from 'lucide-react';
 import { follows, hexColorSchema } from '@crm/lib/backend';
-
-/** Theme default (`--primary` in theme.css) — the fallback when nothing is set. */
-const DEFAULT_PRIMARY_COLOR = '#5b50f5';
+import { DEFAULT_PRIMARY_COLOR } from '@crm/lib/brand';
 
 /** Curated brand accents shown as one-click presets (includes the default). */
 const PRESETS = [
-  DEFAULT_PRIMARY_COLOR, // Indigo (default)
+  DEFAULT_PRIMARY_COLOR, // Graphite
+  '#5b50f5', // Indigo
   '#2e7bff', // Blue
   '#0e8a8a', // Teal
   '#12a150', // Green
   '#b4740a', // Amber
   '#d23b3f', // Red
   '#c026d3', // Fuchsia
-  '#111827', // Ink
 ];
 
 const normalize = (hex: string) => hex.trim().toLowerCase();
@@ -64,7 +62,15 @@ export function ColorPickerField({ label, hint, value, onChange }: ColorPickerFi
                 selected && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
               )}
             >
-              {selected && <Check className="size-4 text-white" aria-hidden="true" />}
+              {selected && (
+                <Check
+                  className={cn(
+                    'size-4',
+                    preset === DEFAULT_PRIMARY_COLOR ? 'text-white' : 'text-primary-foreground',
+                  )}
+                  aria-hidden="true"
+                />
+              )}
             </button>
           );
         })}
@@ -88,7 +94,7 @@ export function ColorPickerField({ label, hint, value, onChange }: ColorPickerFi
           }}
           spellCheck={false}
           className="w-32 font-mono"
-          placeholder="#5b50f5"
+          placeholder={DEFAULT_PRIMARY_COLOR}
         />
       </div>
       {hint && <p className="text-xs text-faint">{hint}</p>}
