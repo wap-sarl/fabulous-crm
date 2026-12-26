@@ -1,9 +1,9 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { memo } from 'react';
 import { api } from '@crm/lib/backend';
 import type { Id } from '@crm/lib/backend';
-import { useAuthPaginatedQuery } from '@crm/widgets';
 import {
-  Button,
   Spinner,
   Table,
   TableBody,
@@ -13,8 +13,6 @@ import {
   TableRow,
 } from '@crm/design-system';
 import { CampaignSendRow } from './CampaignSendRow';
-
-const PAGE_SIZE = 50;
 
 /** The recipients of a campaign, one row per send, by pages; a row opens the recipient's preview, and a settled send can be sent again. Memoised: the counters that move and the preview that opens leave its rows alone, so its handlers must keep their identity. */
 export const CampaignSendsTable = memo(function CampaignSendsTable({
@@ -34,13 +32,9 @@ export const CampaignSendsTable = memo(function CampaignSendsTable({
 }) {
   const {
     results: sends,
-    status,
-    loadMore,
-  } = useAuthPaginatedQuery(
-    api.features.campaigns.queries.listCampaignSends,
-    { campaignId },
-    { initialNumItems: PAGE_SIZE },
-  );
+    isLoading,
+    pagination,
+  } = useListQuery(api.features.campaigns.queries.listCampaignSends, { campaignId });
   const columns = isSms ? 7 : 8;
 
   return (
@@ -59,7 +53,7 @@ export const CampaignSendsTable = memo(function CampaignSendsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {status === 'LoadingFirstPage' ? (
+          {isLoading ? (
             <TableRow className="hover:bg-transparent">
               <TableCell colSpan={columns} className="py-8 text-center">
                 <Spinner />
@@ -85,13 +79,7 @@ export const CampaignSendsTable = memo(function CampaignSendsTable({
           ))}
         </TableBody>
       </Table>
-      {status === 'CanLoadMore' && (
-        <div className="flex justify-center border-t py-2">
-          <Button variant="ghost" onClick={() => loadMore(PAGE_SIZE)}>
-            Charger plus
-          </Button>
-        </div>
-      )}
+      <ListMore {...pagination} />
     </div>
   );
 });

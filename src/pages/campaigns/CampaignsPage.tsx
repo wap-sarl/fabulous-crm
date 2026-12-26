@@ -1,19 +1,20 @@
+import { useListSearch } from '@crm/lib/hooks/useListSearch';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@crm/lib/backend';
 import type { CampaignStatus } from '@crm/lib/backend';
-import { useAuthPaginatedQuery } from '@crm/widgets';
-import { useDebouncedValue } from '@crm/design-system/hooks/useDebouncedValue';
 import {
   Button,
-  Input,
   PageHeader,
   Progress,
   SegmentedControl,
   Spinner,
   StatusBadge,
 } from '@crm/design-system';
-import { Calendar, Plus, Search, Users } from 'lucide-react';
+import { Calendar, Plus, Users } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { CampaignChannelBadge } from '../../features/campaigns/components/CampaignChannelBadge';
 import {
@@ -23,24 +24,20 @@ import {
 } from '../../lib/constants';
 import { dateFormat, numberFormat } from '@crm/lib/format';
 
-const PAGE_SIZE = 24;
-
 /** The campaigns by pages, newest first; the name is searched and the status filtered by the backend, so a page never hides a match. */
 export function CampaignsPage() {
   usePageTitle('Campagnes');
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
+  const { search, searchField } = useListSearch();
   const [statusFilter, setStatusFilter] = useState<'all' | CampaignStatus>('all');
-  const term = useDebouncedValue(search.trim(), 250);
   const {
     results: filtered,
-    status,
-    loadMore,
-  } = useAuthPaginatedQuery(
-    api.features.campaigns.queries.listCampaigns,
-    { search: term || undefined, status: statusFilter === 'all' ? undefined : statusFilter },
-    { initialNumItems: PAGE_SIZE },
-  );
+    isLoading,
+    pagination,
+  } = useListQuery(api.features.campaigns.queries.listCampaigns, {
+    search: search || undefined,
+    status: statusFilter === 'all' ? undefined : statusFilter,
+  });
 
   return (
     <div className="flex flex-col">
@@ -58,16 +55,7 @@ export function CampaignsPage() {
 
       <div className="flex flex-col gap-4 px-5 pb-6 sm:px-7">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-placeholder" />
-            <Input
-              type="search"
-              placeholder="Rechercher une campagne"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-64 pl-9"
-            />
-          </div>
+          <ListSearch {...searchField} placeholder="Rechercher une campagne" />
           <SegmentedControl
             aria-label="Filtrer par statut"
             items={[
@@ -79,7 +67,7 @@ export function CampaignsPage() {
           />
         </div>
 
-        {status === 'LoadingFirstPage' ? (
+        {isLoading ? (
           <div className="flex justify-center py-12">
             <Spinner size="lg" />
           </div>
@@ -155,13 +143,7 @@ export function CampaignsPage() {
             })}
           </div>
         )}
-        {status === 'CanLoadMore' && (
-          <div className="flex justify-center">
-            <Button variant="ghost" onClick={() => loadMore(PAGE_SIZE)}>
-              Charger plus
-            </Button>
-          </div>
-        )}
+        <ListMore {...pagination} />
       </div>
     </div>
   );

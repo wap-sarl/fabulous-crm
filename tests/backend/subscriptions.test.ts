@@ -313,6 +313,16 @@ describe('the preference centre', () => {
           .collect(),
       );
     };
+    const preview = async (subscriptionTypeId: Id<'subscriptionTypes'>) =>
+      (
+        await as.query(api.features.leads.queries.matchingLeadsPage, {
+          cursor: null,
+          subscriptionTypeId,
+        })
+      ).leadIds;
+    expect(await preview(types.newsletter)).toEqual([]);
+    expect(await preview(types.invitations)).toEqual([leadId]);
+    expect(await preview(types.product)).toEqual([]);
     expect(await campaignOn(types.newsletter)).toHaveLength(0);
     expect(await campaignOn(types.invitations)).toMatchObject([{ leadId, status: 'pending' }]);
     // A type never chosen reaches nobody, the channel's consent notwithstanding.

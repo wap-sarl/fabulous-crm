@@ -12,7 +12,7 @@ import { toFilterArgs, useMatchingLeads } from '../../features/leads/hooks/useLe
 import { usePropertyDefinitions } from '../../features/properties/hooks/usePropertyDefinitions';
 import { LeadsToolbar } from '../../features/leads/components/LeadsToolbar';
 import { AdvancedFilterBuilder } from '../../features/filters/components/AdvancedFilterBuilder';
-import { applyRecipientFilter } from '../../features/leads/lib/leadFilters';
+import { useCampaignRecipients } from '../../features/campaigns/hooks/useCampaignRecipients';
 import { SubscriptionTypePicker } from '../../features/subscriptions/components/SubscriptionTypePicker';
 import { RecipientExtras } from '../../features/campaigns/components/RecipientExtras';
 import { useLeadFieldCatalog } from '../../features/leads/hooks/useLeadFieldCatalog';
@@ -49,15 +49,16 @@ export function CampaignCreatePage() {
   const createCampaign = useAuthMutation(api.features.campaigns.mutations.createCampaign);
   const providers = useQuery(api.features.messaging.queries.providers);
   const timeZone = usePublicConfig().config?.timezone ?? DEFAULT_TIMEZONE;
-  const { filters, setParam, setAdvancedFilter } = useLeadFilters();
+  const { filters, searchField, pending, setParam, setAdvancedFilter } = useLeadFilters();
   const propertyDefinitions = usePropertyDefinitions('lead');
   const leadCatalog = useLeadFieldCatalog(propertyDefinitions);
   const [excludeCampaignIds, setExcludeCampaignIds] = useState<Id<'campaigns'>[]>([]);
-  const matching = useMatchingLeads(filters, excludeCampaignIds);
   // Empty: every matching contact; a number: a random share of that size.
   const [sampleSize, setSampleSize] = useState('');
 
-  const [channel, setChannel] = useState<CampaignChannel>('email');
+  const { channel, messageType, subscriptionTypeId, seedRecipients } = useCampaignRecipients(
+    filters.advancedFilter,
+  );
   // '' until the author picks one: the default of the channel.
   const [chosenProvider, setChosenProvider] = useState('');
   const options = providers?.[channel].options ?? [];
@@ -72,9 +73,12 @@ export function CampaignCreatePage() {
   const [subject, setSubject] = useState('');
   const [htmlBody, setHtmlBody] = useState('');
   const [smsBody, setSmsBody] = useState('');
-  const [messageType, setMessageType] = useState<MessageType>('marketing');
-  const [subscriptionTypeId, setSubscriptionTypeId] = useState<Id<'subscriptionTypes'> | null>(
-    null,
+  const targetSubscription =
+    messageType === 'marketing' ? (subscriptionTypeId ?? undefined) : undefined;
+  const matching = useMatchingLeads(
+    pending ? undefined : filters,
+    excludeCampaignIds,
+    targetSubscription,
   );
   // The CRM template the e-mail was loaded from or saved as: the campaign counts towards its figures.
   const [crmTemplateId, setCrmTemplateId] = useState<Id<'emailTemplates'> | null>(null);
@@ -96,11 +100,6 @@ export function CampaignCreatePage() {
     [propertyDefinitions, trackedLinks],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once on mount, the default channel and type seed the recipients; the setter follows the URL and would run it again
-  useEffect(() => {
-    setAdvancedFilter(applyRecipientFilter(undefined, 'email', 'marketing'));
-  }, []);
-
   // The provider keeps no templates: fall back to the editor.
   useEffect(() => {
     if (!templateAvailable && emailMode === 'template') setEmailMode('editor');
@@ -117,25 +116,15 @@ export function CampaignCreatePage() {
 
   // A subscription and a provider belong to one channel: changing the channel drops them.
   const handleChannelChange = (next: CampaignChannel) => {
-    setChannel(next);
     setChosenProvider('');
-    setSubscriptionTypeId(null);
-    setAdvancedFilter(applyRecipientFilter(filters.advancedFilter, next, messageType));
+    seedRecipients(next, messageType, null);
   };
 
-  const handleMessageTypeChange = (next: MessageType) => {
-    setMessageType(next);
-    setAdvancedFilter(
-      applyRecipientFilter(filters.advancedFilter, channel, next, subscriptionTypeId ?? undefined),
-    );
-  };
+  const handleMessageTypeChange = (next: MessageType) =>
+    seedRecipients(channel, next, subscriptionTypeId);
 
-  const handleSubscriptionChange = (next: Id<'subscriptionTypes'> | null) => {
-    setSubscriptionTypeId(next);
-    setAdvancedFilter(
-      applyRecipientFilter(filters.advancedFilter, channel, messageType, next ?? undefined),
-    );
-  };
+  const handleSubscriptionChange = (next: Id<'subscriptionTypes'> | null) =>
+    seedRecipients(channel, messageType, next);
 
   const total = matching?.total ?? 0;
   const reachable = channel === 'sms' ? (matching?.withPhone ?? 0) : (matching?.withEmail ?? 0);
@@ -213,8 +202,7 @@ export function CampaignCreatePage() {
         // The one the author saw, even if the default of the settings changes meanwhile.
         provider: provider?.key,
         messageType,
-        subscriptionTypeId:
-          messageType === 'marketing' ? (subscriptionTypeId ?? undefined) : undefined,
+        subscriptionTypeId: targetSubscription,
         templateId:
           channel === 'email' && emailMode === 'editor' ? (crmTemplateId ?? undefined) : undefined,
         // The server resolves the recipients from the filter: an id array would cap the campaign at Convex's 8,192-element limit.
@@ -333,7 +321,7 @@ export function CampaignCreatePage() {
         <div className="flex flex-col gap-3">
           <span className="text-sm font-semibold text-ink">Destinataires</span>
           <div className="flex flex-wrap items-start gap-3">
-            <LeadsToolbar filters={filters} setParam={setParam} />
+            <LeadsToolbar searchField={searchField} filters={filters} setParam={setParam} />
             <AdvancedFilterBuilder
               filter={filters.advancedFilter}
               onChange={setAdvancedFilter}

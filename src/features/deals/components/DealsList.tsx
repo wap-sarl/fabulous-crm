@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useListSearch } from '@crm/lib/hooks/useListSearch';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useAuthPaginatedQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type {
   DealAdvancedFilter,
@@ -10,8 +13,6 @@ import type {
   Id,
 } from '@crm/lib/backend';
 import {
-  Button,
-  Input,
   SegmentedControl,
   Select,
   SelectContent,
@@ -27,9 +28,9 @@ import {
   TableHeader,
   TableRow,
 } from '@crm/design-system';
-import { ChevronRight, Search } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useDealTotals } from '../hooks/useDealTotals';
-import { totalText } from '../../../lib/hooks/useTotals';
+import { listSummary } from '@crm/lib/listPagination';
 import { useEmployees } from '../../../lib/hooks/useEmployees';
 import { DEAL_STATUSES, DEAL_STATUS_TONE, formatMoney } from '../../../lib/constants';
 import { usePipelines } from '../hooks/usePipelines';
@@ -41,7 +42,6 @@ import { formatPropertyValue } from '../../properties/lib/customProperties';
 import { dateFormat } from '@crm/lib/format';
 
 const ALL = '__all__';
-const LIST_PAGE = 30;
 const SKELETON_ROWS = ['s1', 's2', 's3', 's4', 's5'];
 
 /** Filterable list view of a pipeline's deals (or every pipeline). */
@@ -53,10 +53,9 @@ export function DealsList({
   onOpen: (deal: DealRow) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const search = searchParams.get('q') ?? '';
+  const { search, searchField } = useListSearch();
   const status = searchParams.get('status') ?? '';
   const owner = searchParams.get('owner') ?? '';
-  const [searchInput, setSearchInput] = useState(search);
   const { employees } = useEmployees();
   const { pipelines } = usePipelines();
   const definitions = usePropertyDefinitions('deal');
@@ -68,7 +67,6 @@ export function DealsList({
   const setAdvancedFilter = (next: DealAdvancedFilter | undefined) =>
     setParam('af', serializeAdvancedFilter(next) ?? '');
 
-  useEffect(() => setSearchInput(search), [search]);
   const setParam = (key: string, value: string) =>
     setSearchParams(
       (prev) => {
@@ -79,21 +77,6 @@ export function DealsList({
       },
       { replace: true },
     );
-  useEffect(() => {
-    const id = setTimeout(() => {
-      if (searchInput === search) return;
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          if (searchInput) next.set('q', searchInput);
-          else next.delete('q');
-          return next;
-        },
-        { replace: true },
-      );
-    }, 300);
-    return () => clearTimeout(id);
-  }, [searchInput, search, setSearchParams]);
 
   const filterArgs = {
     pipelineId,
@@ -103,28 +86,16 @@ export function DealsList({
     advancedFilter,
   };
   const totals = useDealTotals(filterArgs);
-  const {
-    results,
-    status: loadStatus,
-    loadMore,
-  } = useAuthPaginatedQuery(api.features.deals.queries.listDealsPaginated, filterArgs, {
-    initialNumItems: LIST_PAGE,
-  });
+  const { results, isLoading, pagination, total } = useListQuery(
+    api.features.deals.queries.listDealsPaginated,
+    filterArgs,
+  );
   const colSpan = 7 + visibleCols.length;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-placeholder" />
-          <Input
-            type="search"
-            placeholder="Rechercher un intitulé…"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="w-64 pl-9"
-          />
-        </div>
+        <ListSearch {...searchField} placeholder="Rechercher un intitulé…" />
         <SegmentedControl
           aria-label="Filtrer par statut"
           items={[
@@ -155,7 +126,7 @@ export function DealsList({
       </div>
 
       <p className="text-[13px] text-faint" aria-live="polite">
-        {results.length} affichée(s) sur {totalText(totals)} transaction(s)
+        {listSummary('transaction(s)', results.length, total, totals)}
       </p>
 
       <div className="rounded-xl border bg-card shadow-card">
@@ -175,7 +146,7 @@ export function DealsList({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loadStatus === 'LoadingFirstPage' ? (
+            {isLoading ? (
               SKELETON_ROWS.map((row) => (
                 <TableRow key={row} className="hover:bg-transparent">
                   <TableCell colSpan={colSpan} className="py-3">
@@ -229,13 +200,7 @@ export function DealsList({
           </TableBody>
         </Table>
       </div>
-      {loadStatus === 'CanLoadMore' && (
-        <div className="flex justify-center">
-          <Button variant="ghost" onClick={() => loadMore(LIST_PAGE)}>
-            Charger plus
-          </Button>
-        </div>
-      )}
+      <ListMore {...pagination} />
     </div>
   );
 }

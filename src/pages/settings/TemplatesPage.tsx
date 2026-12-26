@@ -1,3 +1,6 @@
+import { useLocalList } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
 import { useState } from 'react';
 import { useAuth, useAuthMutation } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
@@ -8,13 +11,12 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  Input,
   PageHeader,
   StatusBadge,
   cn,
   toast,
 } from '@crm/design-system';
-import { Copy, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Copy, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { CampaignMessagePreview } from '../../features/campaigns/components/CampaignMessagePreview';
 import { SnippetDialog } from '../../features/templates/components/SnippetDialog';
@@ -53,7 +55,11 @@ export function TemplatesPage() {
   const [snippetToDelete, setSnippetToDelete] = useState<SnippetRow | null>(null);
 
   const categories = categoriesOf(templates);
-  const shown = filterTemplates(templates, search, category);
+  const { results: shown, pagination } = useLocalList(
+    filterTemplates(templates, search, category),
+    { search, category },
+  );
+  const blocks = useLocalList(snippets);
 
   const duplicate = async (template: EmailTemplateRow) => {
     try {
@@ -92,16 +98,7 @@ export function TemplatesPage() {
       />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-placeholder" />
-          <Input
-            type="search"
-            placeholder="Rechercher un modèle"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-64 pl-9"
-          />
-        </div>
+        <ListSearch value={search} onChange={setSearch} placeholder="Rechercher un modèle" />
         {categories.length > 0 && (
           <fieldset className="flex flex-wrap gap-1.5">
             <legend className="sr-only">Catégories</legend>
@@ -196,6 +193,7 @@ export function TemplatesPage() {
             ))}
           </ul>
         )}
+        <ListMore {...pagination} />
       </div>
 
       <section className="mt-10">
@@ -222,7 +220,7 @@ export function TemplatesPage() {
             <p className="text-sm text-soft">Aucun bloc de texte.</p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border">
-              {snippets.map((snippet) => (
+              {blocks.results.map((snippet) => (
                 <li key={snippet._id} className="flex items-center gap-2 px-3 py-3">
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex items-center gap-2">
@@ -255,6 +253,7 @@ export function TemplatesPage() {
               ))}
             </ul>
           )}
+          <ListMore {...blocks.pagination} />
         </div>
       </section>
 

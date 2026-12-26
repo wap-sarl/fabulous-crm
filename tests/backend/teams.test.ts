@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { countLiveLeadsByOwner } from '../../convex/lib/leads/aggregates';
-import { asIdentity, createTestConvex, seedEmployee, leadTotals } from './helpers';
+import { asIdentity, createTestConvex, seedEmployee, matchingLeads, leadTotals } from './helpers';
 
 /** Nord has manager Marc and rep Nina, Sud has rep Sam; each rep owns a lead, one is co-owned, one unowned: Marc sees Nord's records and the pool. */
 async function setup() {
@@ -188,6 +188,7 @@ describe('visibility', () => {
       for (const filters of [{}, { ownerIds: [nina.userId] }, { search: 'Lead Pool' }]) {
         const listed = await listIds(as, filters);
         expect(listed.length).toBeGreaterThan(0);
+        expect((await matchingLeads(as, filters)).leadIds.sort()).toEqual(listed);
         const { total, byStage } = await leadTotals(as, filters);
         expect(total).toBe(listed.length);
         expect(byStage.lead).toBe(listed.length);

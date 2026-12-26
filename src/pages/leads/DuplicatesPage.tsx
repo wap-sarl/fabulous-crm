@@ -1,6 +1,8 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuthPaginatedQuery, useAuthQuery } from '@crm/widgets';
+import { useAuthQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
 import type { Id } from '@crm/lib/backend';
 import {
@@ -23,7 +25,6 @@ import { DUPLICATE_REASON_LABEL, DUPLICATE_REASON_TONE } from '../../features/le
 import { LeadSide } from '../../features/leads/components/LeadSide';
 import { dateTimeFormat } from '@crm/lib/format';
 
-const PAGE_SIZE = 20;
 const SKELETON_ROWS = ['s1', 's2', 's3'];
 
 /** « Doublons potentiels »: scan control, open pairs, compare & merge. */
@@ -31,10 +32,9 @@ export function DuplicatesPage() {
   usePageTitle('Doublons');
   const navigate = useNavigate();
   const scan = useAuthQuery(api.features.duplicates.queries.getLatestDuplicateScan, {});
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const { results, isLoading, pagination } = useListQuery(
     api.features.duplicates.queries.listDuplicatePairs,
     { status: 'open' },
-    { initialNumItems: PAGE_SIZE },
   );
   const { startDuplicateScan, ignoreDuplicatePair } = useDuplicateActions();
   const [starting, setStarting] = useState(false);
@@ -91,7 +91,7 @@ export function DuplicatesPage() {
           ou ignorez la paire.
         </p>
 
-        {status === 'LoadingFirstPage' ? (
+        {isLoading ? (
           SKELETON_ROWS.map((row) => <Skeleton key={row} className="h-24 w-full" />)
         ) : results.length === 0 ? (
           <Card className="p-8 text-center text-sm text-faint">
@@ -131,13 +131,7 @@ export function DuplicatesPage() {
           ))
         )}
 
-        {status === 'CanLoadMore' && (
-          <div className="flex justify-center">
-            <Button variant="ghost" onClick={() => loadMore(PAGE_SIZE)}>
-              Charger plus
-            </Button>
-          </div>
-        )}
+        <ListMore {...pagination} />
       </div>
 
       <MergeLeadsDialog pairId={comparing} onClose={() => setComparing(null)} />

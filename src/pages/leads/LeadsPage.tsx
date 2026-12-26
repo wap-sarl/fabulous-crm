@@ -10,7 +10,8 @@ import { useEmployees } from '../../lib/hooks/useEmployees';
 import { useLeadFilters } from '../../features/leads/hooks/useLeadFilters';
 import { toFilterArgs, useLeadsPaginated } from '../../features/leads/hooks/useLeadsPaginated';
 import { useLeadCounts } from '../../features/leads/hooks/useLeadCounts';
-import { totalText } from '../../lib/hooks/useTotals';
+import { listSummary, searchTotal } from '@crm/lib/listPagination';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import { useLeadActions } from '../../features/leads/hooks/useLeadActions';
 import { usePropertyDefinitions } from '../../features/properties/hooks/usePropertyDefinitions';
 import { useLifecycleConfig } from '../../features/leads/hooks/useLifecycleConfig';
@@ -25,10 +26,11 @@ export function LeadsPage() {
   usePageTitle('Leads');
   const navigate = useNavigate();
 
-  const { filters, setParam, setAdvancedFilter, toggleSort } = useLeadFilters();
-  const { results, isLoading, hasMore, loadMore } = useLeadsPaginated(filters);
+  const { filters, searchField, setParam, setAdvancedFilter, toggleSort } = useLeadFilters();
+  const { results: leads, isLoading, pagination, total: listTotal } = useLeadsPaginated(filters);
   // The stages are left out of the filter: each one then says what choosing it would show.
   const counts = useLeadCounts({ ...toFilterArgs(filters), lifecycleStages: undefined });
+  const exactTotal = searchTotal(listTotal, filters.search, counts);
   const duplicates = useAuthQuery(api.features.duplicates.queries.countOpenDuplicates, {});
   const lifecycle = useLifecycleConfig();
   const { employees } = useEmployees();
@@ -45,13 +47,29 @@ export function LeadsPage() {
     [employees],
   );
 
-  const leads = results ?? [];
   const stages = filters.lifecycleStages;
+  // Once every match is visible, their stages are exact even if the separate
+  // count stopped at its read budget. Stage-filtered results omit other stages.
+  const statusCounts = useMemo(() => {
+    if (stages.length === 0 && exactTotal === leads.length) {
+      const byStage: Record<string, number> = {};
+      for (const { lifecycleStage } of leads) {
+        if (lifecycleStage) byStage[lifecycleStage] = (byStage[lifecycleStage] ?? 0) + 1;
+      }
+      return { all: exactTotal, byStage };
+    }
+    // Still counted: the buttons keep the room of their counts. A capped count is not shown at all.
+    if (!counts) return null;
+    return counts.capped ? undefined : { all: counts.total, byStage: counts.byStage };
+  }, [stages.length, exactTotal, leads, counts]);
   const total =
     counts && stages.length > 0
-      ? stages.reduce((sum, stage) => sum + (counts.byStage[stage] ?? 0), 0)
+      ? [...new Set(stages)].reduce((sum, stage) => sum + (counts.byStage[stage] ?? 0), 0)
       : counts?.total;
-  const totalLabel = totalText(
+  const summary = listSummary(
+    'lead(s)',
+    leads.length,
+    exactTotal,
     counts && total !== undefined ? { total, capped: counts.capped } : undefined,
   );
 
@@ -88,6 +106,15 @@ export function LeadsPage() {
   // What the confirmation dialog is about: one lead, or the whole selection.
   const [pendingDelete, setPendingDelete] = useState<LeadRow | 'selection' | null>(null);
 
+  // A bulk action belongs to the currently displayed search and order.
+  const selectionKey = JSON.stringify(filters);
+  const [previousKey, setPreviousKey] = useState(selectionKey);
+  if (previousKey !== selectionKey) {
+    setPreviousKey(selectionKey);
+    setSelectedIds(new Set());
+    setPendingDelete(null);
+  }
+
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     try {
@@ -116,11 +143,8 @@ export function LeadsPage() {
       <PageHeader
         className="px-5 sm:px-7"
         title="Leads"
-        subtitle={
-          selectedIds.size > 0
-            ? `${selectedIds.size} sélectionné(s)`
-            : `${leads.length} affiché(s) sur ${totalLabel} lead(s)`
-        }
+        loading={isLoading}
+        subtitle={selectedIds.size > 0 ? `${selectedIds.size} sélectionné(s)` : summary}
         actions={
           <>
             {selectedIds.size > 0 && (
@@ -162,9 +186,10 @@ export function LeadsPage() {
       <div className="flex flex-col gap-4 px-5 pb-6 sm:px-7">
         <div className="flex flex-wrap items-start gap-3">
           <LeadsToolbar
+            searchField={searchField}
             filters={filters}
             setParam={setParam}
-            statusCounts={counts ? { all: counts.total, byStage: counts.byStage } : undefined}
+            statusCounts={statusCounts}
           />
           <AdvancedFilterBuilder
             filter={filters.advancedFilter}
@@ -190,13 +215,7 @@ export function LeadsPage() {
           onOpen={openLead}
         />
 
-        {hasMore && (
-          <div className="flex justify-center">
-            <Button variant="ghost" onClick={loadMore}>
-              Charger plus
-            </Button>
-          </div>
-        )}
+        <ListMore {...pagination} />
       </div>
 
       <LeadFormDialog open={formOpen} onOpenChange={setFormOpen} lead={editingLead} />

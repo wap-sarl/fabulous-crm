@@ -329,6 +329,26 @@ describe('the list of campaigns', () => {
     expect(rest.isDone).toBe(true);
   });
 
+  test('search and status can yield an empty batch before a matching campaign', async () => {
+    const w = await setup();
+    const expected = await insertCampaign(w, { name: 'Relance automne' });
+    await insertCampaign(w, { name: 'Relance été', deletedAt: NOW });
+    await insertCampaign(w, { name: 'Relance hiver', deletedAt: NOW });
+    const args = { search: 'relance', status: 'sent' as const, numItems: 1 };
+    const found: Id<'campaigns'>[] = [];
+    let result = await list(w, args);
+    let empty = 0;
+    for (let batch = 0; batch < 5; batch++) {
+      if (result.page.length === 0) empty++;
+      found.push(...result.page.map((row) => row._id));
+      if (result.isDone) break;
+      result = await list(w, { ...args, cursor: result.continueCursor });
+    }
+    expect(result.isDone).toBe(true);
+    expect(empty).toBeGreaterThanOrEqual(2);
+    expect(found).toEqual([expected]);
+  });
+
   test('a status narrows the pages, a typed name finds the campaigns called so, together or not', async () => {
     const w = await setup();
     const relance = await insertCampaign(w, { name: 'Relance printemps', status: 'sent' });

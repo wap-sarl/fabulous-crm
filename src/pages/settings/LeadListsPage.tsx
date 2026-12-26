@@ -1,3 +1,7 @@
+import { useLocalList } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { filterByName } from '@crm/lib/listSearch';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthQuery } from '@crm/widgets';
@@ -32,6 +36,8 @@ function listSubtitle(list: LeadListRow): string {
 export function LeadListsPage() {
   usePageTitle('Listes');
   const lists = useAuthQuery(api.features.leadLists.queries.listLeadLists, {});
+  const [search, setSearch] = useState('');
+  const { results, pagination } = useLocalList(filterByName(lists ?? [], search), { search });
   const navigate = useNavigate();
   const limits = useAuthQuery(api.features.leadLists.queries.getListLimits, {});
   const { recalcLeadList } = useLeadActions();
@@ -78,15 +84,20 @@ export function LeadListsPage() {
         }
       />
       <div className="mt-6">
+        <div className="mb-4">
+          <ListSearch value={search} onChange={setSearch} placeholder="Rechercher une liste" />
+        </div>
         {lists === undefined ? (
           <Spinner size="sm" />
         ) : lists.length === 0 ? (
           <p className="text-sm text-soft">
             Aucune liste pour le moment. Importez des leads (CSV) ou créez une liste dynamique.
           </p>
+        ) : results.length === 0 ? (
+          <p className="text-sm text-soft">Aucun résultat.</p>
         ) : (
           <ul className="divide-y divide-border rounded-lg border border-border">
-            {lists.map((list) => (
+            {results.map((list) => (
               <li key={list._id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <button
                   type="button"
@@ -148,6 +159,7 @@ export function LeadListsPage() {
             ))}
           </ul>
         )}
+        <ListMore {...pagination} />
       </div>
 
       {members && <ListMembersDialog list={members} onClose={() => setMembers(null)} />}

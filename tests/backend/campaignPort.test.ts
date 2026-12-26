@@ -7,6 +7,8 @@ import {
   createTestConvex,
   pinClock,
   seedConfig,
+  matchingLeads,
+  seedLead,
   seedEmployee,
   type T,
   seedBrevo,
@@ -296,4 +298,51 @@ describe('a sample and exclusions', () => {
     expect((await sendsOf(w, two)).length).toBeLessThanOrEqual(2);
     expect((await get(w, two)).totalCount).toBeLessThanOrEqual(2);
   });
+});
+
+test('a searched audience spans multiple preparation and preview batches, independent of display pages', async () => {
+  const w = await setup(0);
+  const ids: Id<'leads'>[] = [];
+  for (let i = 0; i < 526; i++) {
+    const id = await seedLead(w.t, {
+      firstName: 'Nicolas',
+      lastName: i % 4 ? 'Martin' : 'Durand',
+      isRedFlagged: i % 7 === 0,
+      email: `n${i}@example.com`,
+    });
+    if (i % 4 && i % 7) ids.push(id);
+  }
+  const filter = { search: 'Nicolas Mar', isRedFlagged: false };
+  const preview = await matchingLeads(w.as, filter);
+  expect(preview.pages).toBeGreaterThan(1);
+  expect(preview.leadIds.sort()).toEqual(ids.sort());
+  const campaignId = await create(w, { filter });
+  await prepare(w, campaignId);
+  const sends = await sendsOf(w, campaignId);
+  expect(sends.map((send) => send.leadId).sort()).toEqual(ids);
+  expect(sends.every((send) => send.status === 'pending')).toBe(true);
+});
+
+test('a searched campaign reads every lead in creation order, not the hits of the search index', async () => {
+  const w = await setup(0);
+  const nicolas = await seedLead(w.t, { firstName: 'Nicolas', lastName: 'Martin' });
+  await seedLead(w.t, { firstName: 'Julie', lastName: 'Durand' });
+  const other = await seedLead(w.t, { firstName: 'Nicolas', lastName: 'Petit' });
+  const campaignId = await create(w, { filter: { search: 'nicolas' } });
+  // One lead a batch: the second reads Julie and prepares nothing, where the index would hand over the next hit.
+  const prepared: number[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const res = await w.t.mutation(fn.prepareCampaignBatch, {
+      campaignId,
+      filter: { search: 'nicolas' },
+      batchSize: 1,
+      ...(cursor !== undefined ? { cursor } : {}),
+    });
+    prepared.push((await sendsOf(w, campaignId)).length);
+    if (res.isDone) break;
+    cursor = res.continueCursor ?? undefined;
+  }
+  expect(prepared.slice(0, 3)).toEqual([1, 1, 2]);
+  expect((await sendsOf(w, campaignId)).map((send) => send.leadId)).toEqual([nicolas, other]);
 });

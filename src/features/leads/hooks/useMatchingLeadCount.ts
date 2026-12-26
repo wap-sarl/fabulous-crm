@@ -21,6 +21,8 @@ export function useMatchingLeadCount(
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null);
 
   useEffect(() => {
+    setState(null);
+    setFailure(null);
     if (key === null) return;
     let cancelled = false;
     const wanted: MatchingFilters = JSON.parse(key);

@@ -1,6 +1,8 @@
+import { useListQuery } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
 import {
-  Button,
   Card,
+  Spinner,
   Select,
   SelectContent,
   SelectItem,
@@ -16,7 +18,7 @@ import {
   type ImportRowOutcome,
 } from '@crm/lib/backend';
 import { describeError } from '@crm/lib/errors';
-import { useAuthMutation, useAuthPaginatedQuery } from '@crm/widgets';
+import { useAuthMutation } from '@crm/widgets';
 import { DUPLICATE_REASON_LABEL } from '../../leads/lib/duplicates';
 import { describeImportError } from '../lib/errorLabels';
 import { DECISION_LABEL, OUTCOME_LABEL } from '../lib/importStatus';
@@ -40,10 +42,12 @@ export function RowList({
   decisions?: ImportDecision[];
   defaultDecision?: ImportDecision;
 }) {
-  const { results, status, loadMore } = useAuthPaginatedQuery(
+  const { results, pagination, isLoading } = useListQuery(
     api.features.imports.queries.listJobRows,
-    { jobId, outcome },
-    { initialNumItems: 25 },
+    {
+      jobId,
+      outcome,
+    },
   );
   const setRowDecision = useAuthMutation(api.features.imports.mutations.setRowDecision);
   const shown = headers.slice(0, 4);
@@ -55,6 +59,7 @@ export function RowList({
         </h2>
         {action}
       </div>
+      {isLoading && <Spinner size="sm" />}
       <ul className="divide-y divide-border text-xs">
         {results.map((row) => (
           <li key={row._id} className="flex flex-wrap items-center gap-x-2 py-1.5">
@@ -103,11 +108,7 @@ export function RowList({
           </li>
         ))}
       </ul>
-      {status === 'CanLoadMore' && (
-        <Button variant="ghost" size="sm" className="mt-2" onClick={() => loadMore(25)}>
-          Afficher plus
-        </Button>
-      )}
+      <ListMore {...pagination} />
     </Card>
   );
 }

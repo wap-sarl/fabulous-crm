@@ -1,3 +1,7 @@
+import { useLocalList } from '@crm/lib/hooks/useListQuery';
+import { ListMore } from '@crm/widgets/lists/ListMore';
+import { filterByName } from '@crm/lib/listSearch';
+import { ListSearch } from '@crm/widgets/lists/ListSearch';
 import { useState } from 'react';
 import { useAuthMutation, useAuthQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
@@ -22,6 +26,8 @@ import { FormEditorDialog } from '../../features/forms/components/FormEditorDial
 export function FormsPage() {
   usePageTitle('Formulaires');
   const forms = useAuthQuery(api.features.forms.queries.listForms, {});
+  const [search, setSearch] = useState('');
+  const { results, pagination } = useLocalList(filterByName(forms ?? [], search), { search });
   const deleteForm = useAuthMutation(api.features.forms.mutations.deleteForm);
   const updateForm = useAuthMutation(api.features.forms.mutations.updateForm);
 
@@ -61,15 +67,20 @@ export function FormsPage() {
         }
       />
       <div className="mt-6">
+        <div className="mb-4">
+          <ListSearch value={search} onChange={setSearch} placeholder="Rechercher un formulaire" />
+        </div>
         {forms === undefined ? (
           <Spinner size="sm" />
         ) : forms.length === 0 ? (
           <p className="text-sm text-soft">
             Aucun formulaire. Créez-en un pour capturer des leads depuis vos pages web.
           </p>
+        ) : results.length === 0 ? (
+          <p className="text-sm text-soft">Aucun résultat.</p>
         ) : (
           <Card className="divide-y divide-border p-0">
-            {forms.map((form) => (
+            {results.map((form) => (
               <div key={form._id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink">{form.name}</p>
@@ -114,6 +125,7 @@ export function FormsPage() {
             ))}
           </Card>
         )}
+        <ListMore {...pagination} />
       </div>
 
       {editorOpen && (toEditId === null || toEdit !== undefined) && (

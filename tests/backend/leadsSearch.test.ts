@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { api } from '../../convex/_generated/api';
-import { asIdentity, createTestConvex, matchingLeads, seedEmployee } from './helpers';
+import { asIdentity, createTestConvex, matchingLeads, seedEmployee, seedLead } from './helpers';
 
 async function setup() {
   const t = createTestConvex();
@@ -85,7 +85,7 @@ describe('lead search (by_searchText index)', () => {
     expect(page.map((l) => l._id)).toEqual([converted]);
   });
 
-  test('the campaign-filter substring match is accent-insensitive too', async () => {
+  test('campaign search is accent-insensitive too', async () => {
     const { as } = await setup();
     const leadId = await as.mutation(api.features.leads.mutations.createLead, {
       firstName: 'Hélène',
@@ -98,4 +98,52 @@ describe('lead search (by_searchText index)', () => {
     });
     expect(result.leadIds).toEqual([leadId]);
   });
+});
+
+test('the table and audience use the same indexed words, last prefix and company or phone', async () => {
+  const { as } = await setup();
+  const companyId = await as.mutation(api.features.companies.mutations.createCompany, {
+    name: 'Équinoxe',
+  });
+  const id = await as.mutation(api.features.leads.mutations.createLead, {
+    firstName: 'Hélène',
+    lastName: 'Martin',
+    email: 'helene@example.com',
+    companyId,
+    phone: '06 12 34 56 78',
+    lifecycleStage: 'customer',
+  });
+  await as.mutation(api.features.leads.mutations.createLead, {
+    firstName: 'Hélène',
+    lastName: 'Duval',
+    email: 'duval@example.com',
+    lifecycleStage: 'lead',
+  });
+  for (const search of [
+    'helene mar',
+    'ÉQUINO',
+    '0612345678',
+    'helene@example.com',
+    'Hélène Martin <helene@example.com>',
+    'lène',
+    '...',
+  ]) {
+    const expected = ['lène', '...'].includes(search) ? [] : [id];
+    const listed = await searchLeads(as, search);
+    expect(listed.map((lead) => lead._id)).toEqual(expected);
+    expect((await matchingLeads(as, { search })).leadIds).toEqual(expected);
+  }
+  expect(
+    (await matchingLeads(as, { search: 'hel', lifecycleStages: ['customer'] })).leadIds,
+  ).toEqual([id]);
+});
+
+test('the lead picker finds an address past the first hits on its name', async () => {
+  const { t, as } = await setup();
+  for (let i = 0; i < 25; i++) {
+    await seedLead(t, { firstName: 'Jean', lastName: `N${i}`, email: `contact${i}@example.com` });
+  }
+  const id = await seedLead(t, { firstName: 'Jean', lastName: 'Acme', email: 'jean@acme.fr' });
+  const found = await as.query(api.features.leads.queries.searchLeads, { search: 'jean@' });
+  expect(found.map((lead) => lead._id)).toEqual([id]);
 });

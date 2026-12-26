@@ -85,6 +85,7 @@ export function applyRecipientFilter(
   channel: 'email' | 'sms',
   messageType: 'marketing' | 'transactional',
   subscriptionTypeId?: string,
+  mode: 'initial' | 'update' = 'update',
 ): LeadAdvancedFilter {
   const channelField: LeadStandardField = channel === 'email' ? 'email' : 'phone';
   const isChannelRule = (r: LeadRule) =>
@@ -123,15 +124,41 @@ export function applyRecipientFilter(
 
   // No placeholder rule: without an existing filter, the group holds only the seeded rules.
   const base = filter ?? { combinator: 'and' as const, groups: [] };
-  // Strip existing auto-managed rules, dropping groups left empty…
+  // On entry, the URL may already contain contact or consent criteria from
+  // Leads. Later edits replace only the defaults at the start of a branch:
+  // of every branch, as a filter switched from « ou » to « et » keeps them in each.
   let groups = base.groups
-    .map((g) => ({
-      ...g,
-      rules: g.rules.filter((r) => !isChannelRule(r) && !isAutoConsentRule(r)),
-    }))
+    .map((group) => {
+      if (mode === 'initial') {
+        // A reload already has the seeded prefix in the URL.
+        const prefix = group.rules.slice(0, seeded.length);
+        if (group.combinator !== 'and' || JSON.stringify(prefix) !== JSON.stringify(seeded))
+          return group;
+        return { ...group, rules: group.rules.slice(seeded.length) };
+      }
+      // Either default may have been removed by hand: the one left still leads the branch.
+      let rules = group.rules;
+      if (rules[0] && isChannelRule(rules[0])) rules = rules.slice(1);
+      if (rules[0] && isAutoConsentRule(rules[0])) rules = rules.slice(1);
+      return { ...group, rules };
+    })
     .filter((g) => g.rules.length > 0);
   if (groups.length === 0) groups = [{ combinator: 'and', rules: [] }];
-  // …then prepend the seeded rules to the first group.
-  groups = groups.map((g, i) => (i === 0 ? { ...g, rules: [...seeded, ...g.rules] } : g));
-  return { combinator: base.combinator, groups };
+  // A recipient rule must never be an alternative to the user's criteria.
+  // For (A or B) and consent, distribute consent to each branch of the disjunction.
+  if (base.combinator === 'or') {
+    const branches = groups.flatMap((g) =>
+      g.combinator === 'and' ? [g.rules] : g.rules.map((rule) => [rule]),
+    );
+    return {
+      combinator: 'or',
+      groups: branches.map((rules) => ({ combinator: 'and', rules: [...seeded, ...rules] })),
+    };
+  }
+  if (groups[0].combinator === 'and') {
+    groups[0] = { combinator: 'and', rules: [...seeded, ...groups[0].rules] };
+  } else {
+    groups.unshift({ combinator: 'and', rules: seeded });
+  }
+  return { combinator: 'and', groups };
 }
