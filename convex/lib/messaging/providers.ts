@@ -1,7 +1,7 @@
 /** Imported from any runtime, so this must never import nodemailer, which is node-only: the SMTP transport lives in lib/email/smtp.ts. */
 
 import { refusal } from '../../_lib/refusal';
-import type { AppConfig } from '../../_lib/validators/appConfig';
+import { type AppConfig, DEFAULT_ORGANIZATION_NAME } from '../../_lib/validators/appConfig';
 import type { CampaignChannel } from '../../_lib/validators/crm';
 import { messagingPlugins } from '../plugins/registry';
 import { decryptSecret } from '../security/crypto';
@@ -96,7 +96,7 @@ export function requireProvider(
 
 function senderOf(cfg: ConfigLike): EmailSender {
   return {
-    name: cfg?.senderName || process.env.EMAIL_SENDER_NAME || 'CRM',
+    name: cfg?.senderName || process.env.EMAIL_SENDER_NAME || DEFAULT_ORGANIZATION_NAME,
     email: cfg?.senderEmail || process.env.EMAIL_SENDER_EMAIL || 'noreply@example.com',
   };
 }

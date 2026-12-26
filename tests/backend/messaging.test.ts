@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { api, internal } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
+import { PRODUCT_NAME } from '../../src/lib/brand';
 import {
   pickProvider,
   requireProvider,
@@ -20,7 +21,7 @@ import {
   WEBHOOK_TOKEN,
 } from './helpers';
 
-const ENV = ['CONVEX_SITE_URL', 'SECRETS_KEY'] as const;
+const ENV = ['CONVEX_SITE_URL', 'SECRETS_KEY', 'EMAIL_SENDER_NAME', 'EMAIL_SENDER_EMAIL'] as const;
 const SITE = 'https://crm-123.convex.site';
 const HOOK = `${SITE}/webhooks/messaging/brevo`;
 const API = 'https://api.brevo.com/v3';
@@ -322,6 +323,16 @@ describe('the provider a send goes through', () => {
         webhookToken: WEBHOOK_TOKEN,
       },
     });
+  });
+
+  test('the sender is named by the settings, else by the environment, else after the product', async () => {
+    const nameOf = async (senderName: string) =>
+      (await resolveEmailProvider({ ...base, senderName, email: smtp }))?.sender.name;
+    delete process.env.EMAIL_SENDER_NAME;
+    expect(await nameOf('')).toBe(PRODUCT_NAME);
+    process.env.EMAIL_SENDER_NAME = 'Clinique Nord';
+    expect(await nameOf('')).toBe('Clinique Nord');
+    expect(await nameOf('Acme')).toBe('Acme');
   });
 
   test('a campaign keeps the one it was created with, whatever the default becomes, and is not resent once it is gone', async () => {
