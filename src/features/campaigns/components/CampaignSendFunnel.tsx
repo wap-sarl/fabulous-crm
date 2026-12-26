@@ -30,7 +30,7 @@ export function CampaignSendFunnel({
           label={isSms ? 'Avec téléphone' : 'Avec e-mail'}
           count={reachable}
           percent={pct(reachable)}
-          color="var(--primary-strong)"
+          color="var(--chart-5)"
         />
         <FunnelBar
           label="Envoyés"

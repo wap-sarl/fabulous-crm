@@ -68,7 +68,9 @@ function NavItemButton({
         }}
         className={cn(
           'relative flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm font-medium transition-colors duration-200 [&_svg]:size-[18px] [&_svg]:shrink-0',
-          active ? 'text-primary-foreground' : 'text-body hover:bg-accent hover:text-ink',
+          active
+            ? 'text-primary-foreground after:size-1.5 after:shrink-0 after:rounded-full after:bg-brand-point'
+            : 'text-body hover:bg-accent hover:text-ink',
         )}
       >
         {/* One pill for the whole list: it slides from the item left to the item reached. */}
@@ -303,7 +305,7 @@ export function DashboardLayout({
           {/* Slim mobile topbar — the only Sheet trigger */}
           <header className="glass-bar flex h-14 shrink-0 items-center justify-between border-b px-4 lg:hidden">
             <Logo src={config?.logoUrl} label={config?.organizationName} />
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {headerActions}
               <SheetTrigger asChild>
                 <button

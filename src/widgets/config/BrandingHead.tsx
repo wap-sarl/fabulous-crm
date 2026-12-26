@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { PRODUCT_NAME } from '@crm/lib/brand';
 import { usePublicConfig } from './ConfigContext';
 import { applyPrimaryColor, resetPrimaryColor } from './applyThemeColor';
 
@@ -6,8 +7,8 @@ import { applyPrimaryColor, resetPrimaryColor } from './applyThemeColor';
 export function BrandingHead() {
   const { config } = usePublicConfig();
   const faviconUrl = config?.faviconUrl ?? null;
-  const organizationName = config?.organizationName ?? null;
-  const primaryColor = config?.primaryColor ?? null;
+  const organizationName = config?.setupComplete ? config.organizationName : PRODUCT_NAME;
+  const primaryColor = config?.primaryColor;
 
   useEffect(() => {
     let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -23,10 +24,12 @@ export function BrandingHead() {
   }, [faviconUrl]);
 
   useEffect(() => {
-    if (organizationName) document.title = organizationName;
+    document.title = organizationName;
   }, [organizationName]);
 
   useEffect(() => {
+    // Keep the cached palette during the initial query. Only a resolved null clears it.
+    if (primaryColor === undefined) return;
     if (primaryColor) applyPrimaryColor(primaryColor);
     else resetPrimaryColor();
   }, [primaryColor]);

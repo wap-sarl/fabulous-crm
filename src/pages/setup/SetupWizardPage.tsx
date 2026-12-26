@@ -178,12 +178,7 @@ export function SetupWizardPage() {
   return (
     <div className="flex min-h-screen w-full flex-col bg-canvas">
       <header className="shrink-0 p-6 lg:p-10">
-        <Logo
-          role="img"
-          aria-label={data.organizationName || 'CRM'}
-          src={data.logoPreviewUrl}
-          label={data.organizationName || undefined}
-        />
+        <Logo src={data.logoPreviewUrl} label={data.organizationName} />
       </header>
 
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-6 pb-16">

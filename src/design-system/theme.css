@@ -1,5 +1,5 @@
-/* Brand fonts — must be first. The system font (SF Pro) is used on Apple devices; Inter elsewhere. */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+/* Brand fonts must be imported before Tailwind. */
+@import url("https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap");
 
 @import "tailwindcss";
@@ -19,22 +19,23 @@
 .dark .light-scope {
   color-scheme: light;
   --background: #f2f2f7;
-  --foreground: #1d1d1f;
+  --foreground: #16172b;
   --card: #ffffff;
   --card-foreground: #3a3a3c;
   --popover: #ffffff;
   --popover-foreground: #3a3a3c;
-  --primary: #007aff;
+  --primary: #242932;
+  --brand-point: #ffb000;
   --primary-foreground: #ffffff;
   /* Derived from --primary so a brand colour set at runtime keeps its shades in both appearances. */
   --primary-strong: color-mix(in oklab, var(--primary) 80%, black);
   --primary-soft: color-mix(in oklab, var(--primary) 12%, transparent);
   --secondary: rgba(118, 118, 128, 0.12);
-  --secondary-foreground: #1d1d1f;
+  --secondary-foreground: #16172b;
   --muted: rgba(118, 118, 128, 0.12);
   --muted-foreground: #6e6e73;
   --accent: rgba(118, 118, 128, 0.08);
-  --accent-foreground: #1d1d1f;
+  --accent-foreground: #16172b;
   --destructive: #d70015;
   --destructive-foreground: #ffffff;
   --destructive-soft: color-mix(in oklab, var(--destructive) 12%, transparent);
@@ -56,7 +57,7 @@
   --ring: var(--primary);
 
   /* Text ramp: Apple label / secondaryLabel / tertiaryLabel */
-  --ink: #1d1d1f;
+  --ink: #16172b;
   --body: #3a3a3c;
   --soft: #515154;
   --faint: #6e6e73;
@@ -64,11 +65,11 @@
   /* What is only hinted: the chevron of a row, a dashed outline, a connector. */
   --ghost: #c7c7cc;
 
-  --chart-1: #007aff;
+  --chart-1: var(--primary);
   --chart-2: #34c759;
   --chart-3: #ff9500;
   --chart-4: #5856d6;
-  --chart-5: #ff2d55;
+  --chart-5: #ffb000;
 
   /* Materials: translucent surfaces that blur what is behind them. */
   --glass: rgba(255, 255, 255, 0.6);
@@ -79,9 +80,9 @@
   --scrim: rgba(0, 0, 0, 0.32);
 
   /* The colour field behind the glass. */
-  --ambient-1: rgba(127, 181, 255, 0.45);
-  --ambient-2: rgba(199, 184, 255, 0.45);
-  --ambient-3: rgba(159, 231, 214, 0.4);
+  --ambient-1: rgba(170, 183, 207, 0.4);
+  --ambient-2: rgba(255, 176, 0, 0.12);
+  --ambient-3: rgba(171, 182, 203, 0.28);
 
   --scrollbar: rgba(60, 60, 67, 0.25);
   --scrollbar-hover: rgba(60, 60, 67, 0.4);
@@ -106,7 +107,8 @@
   --card-foreground: #d1d1d6;
   --popover: #2c2c2e;
   --popover-foreground: #d1d1d6;
-  --primary: #0a84ff;
+  --primary: #e1e4ec;
+  --primary-foreground: #16172b;
   --primary-strong: color-mix(in oklab, var(--primary) 70%, white);
   --primary-soft: color-mix(in oklab, var(--primary) 22%, transparent);
   --secondary: rgba(118, 118, 128, 0.24);
@@ -136,11 +138,10 @@
   --placeholder: #8e8e93;
   --ghost: #48484a;
 
-  --chart-1: #0a84ff;
+  --chart-1: var(--primary);
   --chart-2: #30d158;
   --chart-3: #ff9f0a;
   --chart-4: #5e5ce6;
-  --chart-5: #ff375f;
 
   --glass: rgba(44, 44, 46, 0.55);
   --glass-thick: rgba(44, 44, 46, 0.75);
@@ -149,9 +150,9 @@
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --scrim: rgba(0, 0, 0, 0.55);
 
-  --ambient-1: rgba(10, 132, 255, 0.28);
-  --ambient-2: rgba(94, 92, 230, 0.3);
-  --ambient-3: rgba(100, 210, 255, 0.12);
+  --ambient-1: rgba(97, 113, 148, 0.28);
+  --ambient-2: rgba(255, 176, 0, 0.09);
+  --ambient-3: rgba(98, 109, 137, 0.2);
 
   --scrollbar: rgba(255, 255, 255, 0.2);
   --scrollbar-hover: rgba(255, 255, 255, 0.35);
@@ -167,8 +168,8 @@
 }
 
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
+  --font-sans: Onest, system-ui, sans-serif;
+  --font-display: var(--font-sans);
   --font-serif: Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
@@ -186,6 +187,7 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-brand-point: var(--brand-point);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-strong: var(--primary-strong);
   --color-primary-soft: var(--primary-soft);

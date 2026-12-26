@@ -137,7 +137,7 @@ export function DealDetailPage() {
                               ? 'bg-green-600 text-white'
                               : stage.kind === 'lost'
                                 ? 'bg-red-500 text-white'
-                                : 'bg-primary text-white'
+                                : 'bg-primary text-primary-foreground'
                             : reached
                               ? 'bg-primary/10 text-primary hover:bg-primary/20'
                               : 'bg-muted text-soft hover:bg-input',

@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { Spinner, spring } from '@crm/design-system';
 import { DashboardLayout, ShellFrame, useAuth, usePublicConfig } from '@crm/widgets';
 import type { RoleAccess } from '@crm/lib/backend';
+import { PRODUCT_NAME } from '@crm/lib/brand';
 import { canAccessModule, moduleOfPath } from '../features/access/lib/constants';
 import { frontendExtensions } from '../lib/frontendExtensions';
 import { NAV_ITEMS, type ShellNavItem } from '../lib/navigation';
@@ -15,12 +16,14 @@ const NO_PLUGINS: readonly string[] = [];
 
 /** Declarative: a page sets the document title by calling this hook. */
 export function usePageTitle(title: string) {
+  const { config } = usePublicConfig();
+  const name = config?.organizationName || PRODUCT_NAME;
   useEffect(() => {
-    document.title = title ? `CRM — ${title}` : 'CRM';
+    document.title = title ? `${name} — ${title}` : name;
     return () => {
-      document.title = 'CRM';
+      document.title = name;
     };
-  }, [title]);
+  }, [name, title]);
 }
 
 /** Module pages follow the role's access matrix; `requires: 'settings'` follows its settings switch; a plugin's entry, its installation. */

@@ -9,7 +9,7 @@ interface TimeSeriesChartProps {
   series: TimeSeriesPoint[];
   /** Line + dot color. @default 'var(--chart-1)' */
   color?: string;
-  /** Area fill under the line. @default 'rgba(106,75,240,.09)' */
+  /** Area fill under the line. Defaults to a tint of the line color. */
   areaColor?: string;
   /** What the chart shows, for screen readers. @default 'Évolution dans le temps' */
   label?: string;
@@ -26,7 +26,7 @@ const PAD_BOTTOM = 34;
 function TimeSeriesChart({
   series,
   color = 'var(--chart-1)',
-  areaColor = 'rgba(106,75,240,.09)',
+  areaColor = `color-mix(in srgb, ${color} 9%, transparent)`,
   label = 'Évolution dans le temps',
   className,
 }: TimeSeriesChartProps) {
