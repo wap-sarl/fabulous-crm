@@ -1,23 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { PaginatedQueryArgs, PaginatedQueryReference } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import { useAuthPaginatedQuery } from '@crm/widgets/convex-auth';
-import { LIST_PAGE_SIZE, listWindow } from '../listPagination';
+import { AUTO_FETCH_LIMIT, LIST_PAGE_SIZE, listWindow } from '../listPagination';
 
 /** Reset in the same render as the cursor, including when returning to an earlier filter. */
-function useListWindow<T>(key: string, matches: T[], exhausted: boolean) {
-  const [page, setPage] = useState({ key, limit: LIST_PAGE_SIZE });
-  const limit = page.key === key ? page.limit : LIST_PAGE_SIZE;
-  if (page.key !== key) setPage({ key, limit });
-  const { hasMore, filling, ...list } = listWindow(matches, limit, exhausted);
+function useListWindow<T>(key: string, matches: T[], exhausted: boolean, fetching = false) {
+  const [page, setPage] = useState({ key, limit: LIST_PAGE_SIZE, fetches: 0 });
+  const { limit, fetches } = page.key === key ? page : { limit: LIST_PAGE_SIZE, fetches: 0 };
+  if (page.key !== key) setPage({ key, limit, fetches });
+  const overflow = matches.length > limit;
+  const { hasMore, filling, ...list } = listWindow(
+    matches,
+    limit,
+    exhausted,
+    // The last automatic batch is still awaited as one.
+    fetches >= AUTO_FETCH_LIMIT && !fetching,
+  );
+  const countFetch = useCallback(
+    () => setPage((current) => ({ ...current, fetches: current.fetches + 1 })),
+    [],
+  );
   return {
     ...list,
     filling,
+    countFetch,
     pagination: {
       hasMore,
       isLoadingMore: filling && !list.isLoading,
+      // A click shows the next screenful, or resumes a search that spent its automatic fetches; either way they are granted again.
       loadMore: () => {
-        if (hasMore) setPage({ key, limit: limit + LIST_PAGE_SIZE });
+        if (hasMore) setPage({ key, limit: overflow ? limit + LIST_PAGE_SIZE : limit, fetches: 0 });
       },
     },
   };
@@ -34,10 +47,17 @@ export function useListQuery<Q extends PaginatedQueryReference>(
     initialNumItems: batchSize + 1,
   });
   const key = JSON.stringify([getFunctionName(query), args]);
-  const list = useListWindow(key, results, status === 'Exhausted');
+  const { countFetch, ...list } = useListWindow(
+    key,
+    results,
+    status === 'Exhausted',
+    status === 'LoadingMore',
+  );
   useEffect(() => {
-    if (list.filling && status === 'CanLoadMore') loadMore(batchSize);
-  }, [list.filling, status, loadMore, batchSize]);
+    if (!list.filling || status !== 'CanLoadMore') return;
+    countFetch();
+    loadMore(batchSize);
+  }, [list.filling, status, loadMore, batchSize, countFetch]);
   return list;
 }
 

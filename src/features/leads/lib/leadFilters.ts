@@ -125,10 +125,10 @@ export function applyRecipientFilter(
   // No placeholder rule: without an existing filter, the group holds only the seeded rules.
   const base = filter ?? { combinator: 'and' as const, groups: [] };
   // On entry, the URL may already contain contact or consent criteria from
-  // Leads. Later edits replace only the defaults at the start of a branch.
+  // Leads. Later edits replace only the defaults at the start of a branch:
+  // of every branch, as a filter switched from « ou » to « et » keeps them in each.
   let groups = base.groups
-    .map((group, i) => {
-      if (base.combinator === 'and' && i > 0) return group;
+    .map((group) => {
       if (mode === 'initial') {
         // A reload already has the seeded prefix in the URL.
         const prefix = group.rules.slice(0, seeded.length);
@@ -136,10 +136,11 @@ export function applyRecipientFilter(
           return group;
         return { ...group, rules: group.rules.slice(seeded.length) };
       }
-      const [first, second] = group.rules;
-      if (!first || !isChannelRule(first)) return group;
-      const count = second && isAutoConsentRule(second) ? 2 : 1;
-      return { ...group, rules: group.rules.slice(count) };
+      // Either default may have been removed by hand: the one left still leads the branch.
+      let rules = group.rules;
+      if (rules[0] && isChannelRule(rules[0])) rules = rules.slice(1);
+      if (rules[0] && isAutoConsentRule(rules[0])) rules = rules.slice(1);
+      return { ...group, rules };
     })
     .filter((g) => g.rules.length > 0);
   if (groups.length === 0) groups = [{ combinator: 'and', rules: [] }];

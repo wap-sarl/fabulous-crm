@@ -10,7 +10,7 @@ import { useEmployees } from '../../lib/hooks/useEmployees';
 import { useLeadFilters } from '../../features/leads/hooks/useLeadFilters';
 import { toFilterArgs, useLeadsPaginated } from '../../features/leads/hooks/useLeadsPaginated';
 import { useLeadCounts } from '../../features/leads/hooks/useLeadCounts';
-import { listSummary } from '@crm/lib/listPagination';
+import { listSummary, searchTotal } from '@crm/lib/listPagination';
 import { ListMore } from '@crm/widgets/lists/ListMore';
 import { useLeadActions } from '../../features/leads/hooks/useLeadActions';
 import { usePropertyDefinitions } from '../../features/properties/hooks/usePropertyDefinitions';
@@ -27,9 +27,10 @@ export function LeadsPage() {
   const navigate = useNavigate();
 
   const { filters, searchField, setParam, setAdvancedFilter, toggleSort } = useLeadFilters();
-  const { results: leads, isLoading, pagination, total: exactTotal } = useLeadsPaginated(filters);
+  const { results: leads, isLoading, pagination, total: listTotal } = useLeadsPaginated(filters);
   // The stages are left out of the filter: each one then says what choosing it would show.
   const counts = useLeadCounts({ ...toFilterArgs(filters), lifecycleStages: undefined });
+  const exactTotal = searchTotal(listTotal, filters.search, counts);
   const duplicates = useAuthQuery(api.features.duplicates.queries.countOpenDuplicates, {});
   const lifecycle = useLifecycleConfig();
   const { employees } = useEmployees();
@@ -57,7 +58,9 @@ export function LeadsPage() {
       }
       return { all: exactTotal, byStage };
     }
-    return counts && !counts.capped ? { all: counts.total, byStage: counts.byStage } : undefined;
+    // Still counted: the buttons keep the room of their counts. A capped count is not shown at all.
+    if (!counts) return null;
+    return counts.capped ? undefined : { all: counts.total, byStage: counts.byStage };
   }, [stages.length, exactTotal, leads, counts]);
   const total =
     counts && stages.length > 0

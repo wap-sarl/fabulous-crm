@@ -18,6 +18,7 @@ import {
   toast,
 } from '@crm/design-system';
 import { Plus, Upload } from 'lucide-react';
+import { useLastDefined } from '@crm/design-system/hooks/useLastDefined';
 import { usePageTitle } from '../../layouts/DashboardShell';
 import { useEmployees } from '../../lib/hooks/useEmployees';
 import { useTeams } from '../../lib/hooks/useTeams';
@@ -60,11 +61,10 @@ export function TasksPage() {
   const bounds = useMemo(() => dayBounds(), []);
   const window = bucketWindow(bucket, bounds);
 
-  const counts = useAuthQuery(api.features.activities.queries.countTaskBuckets, {
-    ownerId,
-    teamId,
-    ...bounds,
-  });
+  // The counts follow the scope: the last ones stand in while the new ones load, so the buttons do not blink to placeholders.
+  const counts = useLastDefined(
+    useAuthQuery(api.features.activities.queries.countTaskBuckets, { ownerId, teamId, ...bounds }),
+  );
   const { results, isLoading, pagination } = useListQuery(
     api.features.activities.queries.listTasks,
     { ownerId, teamId, ...window },

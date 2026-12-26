@@ -58,7 +58,9 @@ function tableCursor(ctx: QueryCtx, args: LeadsPageArgs) {
 }
 
 /** One selection for the table, its totals, the campaign preview and preparation.
- * Campaigns keep their original creation-order scan outside full-text searches. */
+ * A campaign walks every lead in creation order and applies the search itself:
+ * the search index stops at 1,024 candidates, and its relevance order moves
+ * between the transactions of a preparation. */
 export async function filteredLeadsPage(
   ctx: QueryCtx,
   args: LeadsPageArgs,
@@ -71,13 +73,14 @@ export async function filteredLeadsPage(
     return { page: [], isDone: true, continueCursor: '' };
   }
 
-  const cursor = search.term
-    ? ctx.db
-        .query('leads')
-        .withSearchIndex('by_searchText', (q) => q.search('searchText', search.term))
-    : order === 'audience'
+  const cursor =
+    order === 'audience'
       ? ctx.db.query('leads')
-      : tableCursor(ctx, args);
+      : search.term
+        ? ctx.db
+            .query('leads')
+            .withSearchIndex('by_searchText', (q) => q.search('searchText', search.term))
+        : tableCursor(ctx, args);
 
   const result = await cursor.paginate({ ...args.paginationOpts, numItems: leadPageSize(args) });
   const candidates = result.page.filter(search.matches);

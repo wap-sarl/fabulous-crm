@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { LIST_PAGE_SIZE, listSummary, listWindow } from '../../src/lib/listPagination';
+import { LIST_PAGE_SIZE, listSummary, listWindow, searchTotal } from '../../src/lib/listPagination';
 import { filterByName } from '../../src/lib/listSearch';
 
 describe('pages of matching rows', () => {
@@ -63,6 +63,26 @@ describe('pages of matching rows', () => {
       expect(page.hasMore).toBe(limit < 123);
       expect(page.filling).toBe(false);
     }
+  });
+
+  test('a search out of automatic fetches waits for a click, with what it found', () => {
+    expect(listWindow([1, 2, 3], 50, false, true)).toMatchObject({
+      results: [1, 2, 3],
+      filling: false,
+      isLoading: false,
+      hasMore: true,
+      total: undefined,
+    });
+    expect(listWindow([], 50, false, true)).toMatchObject({ isLoading: false, hasMore: true });
+    // The end of the cursor still closes the list.
+    expect(listWindow([1, 2, 3], 50, true, true)).toMatchObject({ hasMore: false, total: 3 });
+  });
+
+  test('the total of a search is exact only under the limit of its candidates', () => {
+    expect(searchTotal(12, 'martin', { capped: true })).toBeUndefined();
+    expect(searchTotal(12, 'martin', undefined)).toBeUndefined();
+    expect(searchTotal(12, 'martin', { capped: false })).toBe(12);
+    expect(searchTotal(12, undefined, { capped: true })).toBe(12);
   });
 
   test('a capped or stale tally is never presented as a total', () => {

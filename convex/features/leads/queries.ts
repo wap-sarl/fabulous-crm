@@ -88,11 +88,12 @@ export const searchLeads = employeeQuery({
   handler: async (ctx, args) => {
     const { term, matches, empty } = leadSearch(args.search);
     if (empty) return [];
+    // The index also returns hits on one word alone: enough candidates are read for ten to pass every word.
     const rows = term
       ? await ctx.db
           .query('leads')
           .withSearchIndex('by_searchText', (q) => q.search('searchText', term))
-          .take(20)
+          .take(200)
       : await ctx.db.query('leads').order('desc').take(20);
     const leads = rows.filter(isNotDeleted).filter(matches).slice(0, 10);
     const companyNames = new Map<string, string | null>();

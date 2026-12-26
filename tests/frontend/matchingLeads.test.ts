@@ -94,6 +94,47 @@ test('campaign defaults preserve either name branch and require consent in both'
   expect(applyRecipientFilter(filter, 'email', 'marketing')).toEqual(filter);
 });
 
+const rule = (field: LeadStandardField, value?: string[]) => ({
+  field: { kind: 'standard' as const, field },
+  operator: value ? ('contains' as const) : ('isNotEmpty' as const),
+  value,
+});
+const fieldsOf = (filter: LeadAdvancedFilter) =>
+  filter.groups.map((group) =>
+    group.rules.map((r) => `${r.field.kind === 'standard' ? r.field.field : ''}:${r.value ?? ''}`),
+  );
+
+test('changing the channel replaces the defaults in every group of a filter switched from « ou » to « et »', () => {
+  const either: LeadAdvancedFilter = {
+    combinator: 'or',
+    groups: ['Nicolas', 'Julie'].map((value) => ({
+      combinator: 'and',
+      rules: [{ field: { kind: 'standard', field: 'firstName' }, operator: 'contains', value }],
+    })),
+  };
+  const seeded = applyRecipientFilter(either, 'email', 'marketing');
+  const sms = applyRecipientFilter({ ...seeded, combinator: 'and' }, 'sms', 'marketing');
+  expect(fieldsOf(sms)).toEqual([
+    ['phone:', 'marketingConsent:sms', 'firstName:Nicolas'],
+    ['firstName:Julie'],
+  ]);
+});
+
+test('a consent default left alone after its address rule was removed is replaced too', () => {
+  const filter: LeadAdvancedFilter = {
+    combinator: 'and',
+    groups: [{ combinator: 'and', rules: [rule('marketingConsent', ['email']), rule('comment')] }],
+  };
+  expect(fieldsOf(applyRecipientFilter(filter, 'sms', 'marketing'))).toEqual([
+    ['phone:', 'marketingConsent:sms', 'comment:'],
+  ]);
+});
+
+test('a reload keeps one set of defaults for the channel, type and subscription it restores', () => {
+  const sms = applyRecipientFilter(undefined, 'sms', 'marketing', 'newsletter');
+  expect(applyRecipientFilter(sms, 'sms', 'marketing', 'newsletter', 'initial')).toEqual(sms);
+});
+
 test('a phone constraint from Leads survives campaign initialization and a message type change', () => {
   const fromLeads: LeadAdvancedFilter = {
     combinator: 'and',

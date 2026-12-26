@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { api } from '../../convex/_generated/api';
-import { asIdentity, createTestConvex, matchingLeads, seedEmployee } from './helpers';
+import { asIdentity, createTestConvex, matchingLeads, seedEmployee, seedLead } from './helpers';
 
 async function setup() {
   const t = createTestConvex();
@@ -124,6 +124,7 @@ test('the table and audience use the same indexed words, last prefix and company
     'ÉQUINO',
     '0612345678',
     'helene@example.com',
+    'Hélène Martin <helene@example.com>',
     'lène',
     '...',
   ]) {
@@ -135,4 +136,14 @@ test('the table and audience use the same indexed words, last prefix and company
   expect(
     (await matchingLeads(as, { search: 'hel', lifecycleStages: ['customer'] })).leadIds,
   ).toEqual([id]);
+});
+
+test('the lead picker finds an address past the first hits on its name', async () => {
+  const { t, as } = await setup();
+  for (let i = 0; i < 25; i++) {
+    await seedLead(t, { firstName: 'Jean', lastName: `N${i}`, email: `contact${i}@example.com` });
+  }
+  const id = await seedLead(t, { firstName: 'Jean', lastName: 'Acme', email: 'jean@acme.fr' });
+  const found = await as.query(api.features.leads.queries.searchLeads, { search: 'jean@' });
+  expect(found.map((lead) => lead._id)).toEqual([id]);
 });

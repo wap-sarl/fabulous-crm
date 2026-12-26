@@ -7,8 +7,8 @@ interface LeadsToolbarProps {
   filters: LeadFilters;
   searchField: SearchField;
   setParam: (key: string, value: string | string[] | boolean | undefined) => void;
-  /** Lead counts per status key + 'all' under the other filters, for the segmented chips. */
-  statusCounts?: { all: number; byStage: Record<string, number> };
+  /** Lead counts per status key + 'all' under the other filters, for the segmented chips; `null` while they are counted, which keeps the width of the buttons; left out when there is none to show. */
+  statusCounts?: { all: number; byStage: Record<string, number> } | null;
 }
 
 export function LeadsToolbar({ filters, searchField, setParam, statusCounts }: LeadsToolbarProps) {
@@ -24,12 +24,12 @@ export function LeadsToolbar({ filters, searchField, setParam, statusCounts }: L
       <SegmentedControl
         aria-label="Filtrer par statut"
         items={[
-          { value: 'all', label: 'Tous', count: statusCounts?.all },
+          { value: 'all', label: 'Tous', count: statusCounts ? statusCounts.all : statusCounts },
           ...lifecycle.stages.map((s) => ({
             value: s.key,
             label: s.label,
             // A stage the counts do not know (added since they were computed) is zero, not pending.
-            count: statusCounts ? (statusCounts.byStage[s.key] ?? 0) : undefined,
+            count: statusCounts ? (statusCounts.byStage[s.key] ?? 0) : statusCounts,
           })),
         ]}
         value={segmentedValue}
