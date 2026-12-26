@@ -59,7 +59,8 @@ export const updateConfig = settingsMutation({
       ...(args.tasksDueHour !== undefined && { tasksDueHour: args.tasksDueHour }),
       ...(args.appUrl !== undefined && { appUrl: args.appUrl.replace(/\/+$/, '') }),
       ...(args.senderEmail !== undefined && { senderEmail: args.senderEmail.trim().toLowerCase() }),
-      ...(args.senderName !== undefined && { senderName: args.senderName }),
+      // Stored trimmed, as the setup stores it: a name of spaces is no name, and the sender falls back.
+      ...(args.senderName !== undefined && { senderName: args.senderName.trim() }),
       // A new logo brings what the browser read of it, or clears what was read of the previous one.
       ...(args.logoStorageId !== undefined && {
         logoStorageId: args.logoStorageId,
