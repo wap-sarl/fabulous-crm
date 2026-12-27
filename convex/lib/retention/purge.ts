@@ -1,6 +1,7 @@
-import type { Id } from '../../_generated/dataModel';
+import type { Doc, Id } from '../../_generated/dataModel';
 import type { MutationCtx } from '../../_generated/server';
 import type { RetentionPolicy } from '../../_lib/validators/retention';
+import { keepRefusals } from '../consent/address';
 import { scheduleViewRefresh } from '../tracking/views';
 import { DAY_MS } from '../../_lib/time';
 import { EMAIL_IMAGE_ORPHAN_MS } from '../../_lib/validators/attachments';
@@ -80,6 +81,7 @@ export async function purgePage(
   for (const lead of await trashOf(ctx, 'leads', trashCutoff, room(state, PURGE_ENTITY_PAGE))) {
     if (state.budget <= 0) break;
     if (await purgeLeadRows(ctx, state, lead._id as Id<'leads'>)) {
+      await keepRefusals(ctx, lead as Doc<'leads'>);
       await ctx.db.delete(lead._id);
       state.budget -= 1;
       state.counts.leads += 1;

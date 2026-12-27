@@ -11,7 +11,7 @@ const companyOf = (row: LeadImportRow) => {
   return row.company;
 };
 
-/** The columns a contact file may map to; `marketingConsent` is absent on purpose: only the person grants it. */
+/** The columns a contact file may map to; `marketingConsent` is absent on purpose: a created contact gets the presumed consent, an updated one keeps its own. */
 export const LEAD_FIELDS: readonly ImportFieldDef<LeadImportRow>[] = [
   {
     header: 'firstname',

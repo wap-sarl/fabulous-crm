@@ -15,6 +15,8 @@ export const messagingConnectionValidator = v.object({
 const emailEventValidator = v.object({
   channel: v.literal('email'),
   messageId: v.string(),
+  // The address written to: an unsubscribe is of an address, and not every e-mail has a send.
+  recipient: v.optional(v.string()),
   type: campaignEventTypeValidator,
   eventAt: v.number(),
   url: v.optional(v.string()),

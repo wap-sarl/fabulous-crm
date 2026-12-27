@@ -54,7 +54,10 @@ export const leadValidator = v.object({
   phone: v.optional(v.string()),
   address: v.optional(addressValidator),
 
+  // Presumed at creation (createLeadRecord), then changed by the person or an employee; presumed as long as there is no `consentSource`.
   marketingConsent: v.array(marketingConsentChannelValidator),
+  // Channels the person said no to; a channel in neither array was never asked. Never in both.
+  optedOut: v.optional(v.array(marketingConsentChannelValidator)),
   consentUpdatedAt: v.optional(v.number()),
   consentSource: v.optional(consentSourceValidator),
   // Persistent per-lead secret embedded in every marketing email's consent link.

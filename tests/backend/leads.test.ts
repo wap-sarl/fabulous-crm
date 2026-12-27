@@ -10,7 +10,7 @@ async function setup(): Promise<{ t: T; emp: SeededEmployee }> {
 }
 
 describe('createLead', () => {
-  test('normalizes the email, starts with empty consent and a consent token', async () => {
+  test('normalizes the email, starts with the presumed consent and a consent token', async () => {
     const { t, emp } = await setup();
     const leadId = await asIdentity(t, emp.identity).mutation(
       api.features.leads.mutations.createLead,
@@ -24,7 +24,9 @@ describe('createLead', () => {
     expect(lead?.firstName).toBe('Marie');
     expect(lead?.lastName).toBe('Curie');
     expect(lead?.email).toBe('marie.curie@example.com');
-    expect(lead?.marketingConsent).toEqual([]);
+    expect(lead?.marketingConsent).toEqual(['email', 'sms', 'telephone_canvassing']);
+    // Presumed, not proven: no source.
+    expect(lead?.consentSource).toBeUndefined();
     expect(lead?.consentToken).toMatch(/^[0-9a-f]{32,}$/);
     expect(lead?.createdBy).toBe(emp.userId);
   });

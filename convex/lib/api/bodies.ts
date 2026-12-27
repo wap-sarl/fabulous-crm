@@ -46,6 +46,7 @@ export type ContactPatchBody = Infer<typeof contactPatchBody>;
 /** Consent is the lead's own (GDPR trail on the consent page); the rest is computed. */
 const CONTACT_READ_ONLY = [
   'marketingConsent',
+  'optedOut',
   'consentSource',
   'consentUpdatedAt',
   'consentToken',

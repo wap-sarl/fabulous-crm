@@ -83,7 +83,7 @@ async function traceOf(t: T, leadId: Id<'leads'>) {
 
 const TOKEN = /^[0-9a-f]{48}$/;
 
-test('created by an employee: theirs, journaled under their name, no consent', async () => {
+test('created by an employee: theirs, journaled under their name, consent presumed', async () => {
   const { t, emp, as, everyone } = await setup();
   const leadId = await as.mutation(api.features.leads.mutations.createLead, {
     firstName: ' Ada ',
@@ -98,7 +98,7 @@ test('created by an employee: theirs, journaled under their name, no consent', a
     lastName: 'Lovelace',
     email: 'ada@example.com',
     phone: '0102030405',
-    marketingConsent: [],
+    marketingConsent: ['email', 'sms', 'telephone_canvassing'],
     comment: 'Rencontrée au salon',
     ownerIds: [],
     isRedFlagged: false,
@@ -133,7 +133,7 @@ test('created through the API: journaled under the key, no employee', async () =
     firstName: 'Ada',
     lastName: 'Lovelace',
     email: 'ada@example.com',
-    marketingConsent: [],
+    marketingConsent: ['email', 'sms', 'telephone_canvassing'],
     ownerIds: [],
     isRedFlagged: true,
     lifecycleStage: 'lead',
@@ -167,7 +167,7 @@ test('created by an import: owned by the importer unless the row names owners', 
     firstName: 'Ada',
     lastName: 'Lovelace',
     email: 'ada@example.com',
-    marketingConsent: [],
+    marketingConsent: ['email', 'sms', 'telephone_canvassing'],
     ownerIds: [emp.userId],
     isRedFlagged: false,
     lifecycleStage: 'lead',

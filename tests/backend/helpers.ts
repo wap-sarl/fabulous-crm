@@ -283,6 +283,11 @@ export async function seedLead(
   });
 }
 
+/** A contact as those created before the presumed consent: never asked about any channel. */
+export async function clearPresumedConsent(t: T, leadId: Id<'leads'>): Promise<void> {
+  await t.run((ctx) => ctx.db.patch(leadId, { marketingConsent: [] }));
+}
+
 /** A contact's channels set as a public link would, straight through the consent logic: for tests that need a consent without the preference centre. */
 export async function setConsentChannels(
   t: T,

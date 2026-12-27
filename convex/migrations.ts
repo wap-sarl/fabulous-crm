@@ -1,6 +1,7 @@
 import { Migrations } from '@convex-dev/migrations';
 import { components, internal } from './_generated/api';
-import type { DataModel } from './_generated/dataModel';
+import type { DataModel, Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
 import type { AppConfig } from './_lib/validators/appConfig';
 import { activitiesByOwnerTrigger, activitiesByTeamTrigger } from './lib/activities/aggregates';
 import {
@@ -16,6 +17,9 @@ import {
 } from './lib/deals/aggregates';
 import { leadListMemberCounts } from './lib/leadLists/members';
 import { leadsByLifecycleTrigger, leadsByOwnerTrigger } from './lib/leads/aggregates';
+import { internalMutation } from './_lib/functions';
+import type { MarketingConsentChannel } from './_lib/validators/crm';
+import { ALL_CHANNELS } from './lib/consent/choice';
 import { startStatsCount } from './lib/campaigns/stats';
 import { recordedLogoImage } from './lib/config/logoImage';
 import { providerMessageId } from './lib/messaging/providers';
@@ -26,6 +30,8 @@ import { decryptSecret, encryptSecret, isEncryptedSecret } from './lib/security/
 // Online migrations (@convex-dev/migrations): `bunx convex run migrations:run '{"fn":"migrations:<name>"}'`.
 export const migrations = new Migrations<DataModel>(components.migrations);
 export const run = migrations.runner();
+// For the ones that change what a contact consents to: through the triggers, so scores and dynamic lists follow.
+const consentMigrations = new Migrations<DataModel>(components.migrations, { internalMutation });
 
 /** The one provider there was before the messaging plugins, by its key. */
 const LEGACY_PROVIDER = 'brevo';
@@ -267,4 +273,56 @@ export const moveToMessagingPlugins = migrations.runner([
   internal.migrations.dropLegacySendingConfig,
   internal.migrations.moveCampaignProviders,
   internal.migrations.moveSendMessageIds,
+]);
+
+/** A past refusal written on the contact, unless they consent to the channel today. */
+async function recordPastOptOut(
+  ctx: Pick<MutationCtx, 'db'>,
+  leadId: Id<'leads'>,
+  channel: MarketingConsentChannel,
+): Promise<void> {
+  const lead = await ctx.db.get(leadId);
+  if (!lead || lead.marketingConsent.includes(channel) || lead.optedOut?.includes(channel)) return;
+  await ctx.db.patch(leadId, { optedOut: [...(lead.optedOut ?? []), channel] });
+}
+
+/** Opt-outs from before `leads.optedOut`: the withdrawals kept as events, then the unsubscribes only the send remembers. */
+export const optOutsFromEvents = consentMigrations.define({
+  table: 'consentEvents',
+  migrateOne: async (ctx, event) => {
+    if (event.channel && event.to === 'out') {
+      await recordPastOptOut(ctx, event.leadId, event.channel);
+    }
+  },
+});
+
+export const optOutsFromSends = consentMigrations.define({
+  table: 'campaignSends',
+  migrateOne: async (ctx, send) => {
+    if (send.unsubscribedAt === undefined) return;
+    const campaign = await ctx.db.get(send.campaignId);
+    await recordPastOptOut(ctx, send.leadId, campaign?.channel ?? 'email');
+  },
+});
+
+/** The refusals only the contact shows, from before the events or brought in by an import: a STOP, an unsubscribe, or the channels left off by someone who chose on the public page. */
+export const optOutsFromLeads = consentMigrations.define({
+  table: 'leads',
+  migrateOne: async (ctx, lead) => {
+    const refused: MarketingConsentChannel[] =
+      lead.consentSource === 'sms_stop'
+        ? ['sms']
+        : lead.consentSource === 'email_unsubscribe'
+          ? ['email']
+          : lead.consentSource === 'public_link'
+            ? ALL_CHANNELS
+            : [];
+    for (const channel of refused) await recordPastOptOut(ctx, lead._id, channel);
+  },
+});
+
+export const backfillOptOuts = migrations.runner([
+  internal.migrations.optOutsFromEvents,
+  internal.migrations.optOutsFromSends,
+  internal.migrations.optOutsFromLeads,
 ]);

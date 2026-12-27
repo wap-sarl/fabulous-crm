@@ -481,7 +481,8 @@ workspaces.
   erreur** (colonnes source + ligne + erreur) ; les jobs terminés se suppriment
   depuis le rapport, et la purge de rétention les efface avec les événements
   (`eventDays`). La mutation `importLeads` reste disponible (mêmes règles,
-  `lib/leads/import.ts`). Le consentement marketing n'est jamais importable.
+  `lib/leads/import.ts`). Le consentement marketing n'est jamais importable :
+  un contact créé reçoit le consentement présumé, un contact mis à jour garde le sien.
 - **Historique unifié** : la fiche lead affiche notes, activités, envois et
   événements de campagne, inscriptions aux workflows, changements de statut,
   transactions et modifications de la fiche dans un seul fil chronologique,
@@ -567,6 +568,19 @@ workspaces.
   sait s'il s'applique, et un bouton les recrée sur un déploiement antérieur).
   Le contact porte ses choix explicites (`subscriptions` : type,
   inscrit/désinscrit, source, date) à côté des canaux (`marketingConsent`).
+  **Consentement présumé à la création** : un contact créé à la main, par import
+  ou par l'API consent à l'e-mail, au SMS et au démarchage téléphonique (pas au
+  courrier). Le vérifier relève du client du CRM, pas du CRM : aucun événement
+  de consentement n'est écrit, la fiche indique « Présumé à la création », et le
+  client ou la personne le retire ensuite. Un refus suit la personne, pas la
+  fiche : un contact recréé avec la même adresse e-mail (tous les canaux) ou le
+  même numéro (SMS et démarchage) naît désinscrit de ce qu'il avait refusé, que
+  l'ancienne fiche soit vivante, à la corbeille ou purgée ; à la suppression
+  définitive, effacement RGPD compris, il n'en reste qu'un hash à clé de
+  l'adresse et les canaux refusés (`optOutKeys`). Une désinscription ou une
+  plainte pour spam reçue de Brevo, comme un STOP, vaut pour toutes les fiches
+  de l'adresse, message de campagne ou de workflow. Un formulaire n'accorde que ce que sa
+  case accorde (l'e-mail).
   **Rien sans le consentement au canal**, quelle que soit la base : un canal
   refusé couvre chacun de ses abonnements, ceux créés plus tard aussi. Avec le
   canal, le choix explicite fait foi ; sans choix, un abonnement
@@ -586,9 +600,9 @@ workspaces.
   événement « out ») sur l'accord de l'autre fiche et le choix le plus récent
   par abonnement, et signe ses changements d'événements `merge`. Le **centre de
   préférences** `/consent/:token` (public, le jeton est le secret) montre un
-  interrupteur par abonnement actif avec sa description et sa base légale, plus
+  interrupteur par canal et, dessous, un par abonnement actif avec sa description et sa base légale, plus
   « Tout désinscrire » ; il enregistre par `POST /consent/<token>` (JSON
-  `{ types: { id: bool }, unsubscribeAll }`), la seule voie d'écriture publique, qui
+  `{ channels: { sms: bool }, types: { id: bool }, unsubscribeAll }`), la seule voie d'écriture publique, qui
   hache l'adresse et borne : dix écritures par minute et par jeton, un seau
   global pour les jetons inconnus, mille écritures par heure pour le
   déploiement. Un employé enregistre ce que la personne lui a dit depuis la fiche
@@ -1211,6 +1225,10 @@ Image multi-stage : build bun (tsc + vite) → `caddy:2-alpine` servant `dist/`
   moment, campagne en cours d'envoi et événements du fournisseur compris : un
   envoi qui change pendant le comptage n'est compté qu'une fois. Jusque-là,
   une campagne antérieure affiche des zéros.
+- `bunx convex run migrations:backfillOptOuts --prod` une fois, à la première
+  version qui note les refus sur le contact (`optedOut`) : les désinscriptions
+  passées, connues par les événements de consentement ou par les envois, y sont
+  inscrites, sauf sur un canal auquel la personne consent aujourd'hui.
 - Si les compteurs d'une campagne semblent faux :
   `bunx convex run features/campaigns/internal:recountCampaignStats '{"campaignId":"<id>"}' --prod`
   la recompte depuis ses envois, à tout moment et autant de fois que voulu.

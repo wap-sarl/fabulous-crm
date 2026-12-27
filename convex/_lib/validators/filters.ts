@@ -12,6 +12,7 @@ const leadStandardFieldValidator = v.union(
   v.literal('ownerIds'),
   v.literal('isRedFlagged'),
   v.literal('marketingConsent'),
+  v.literal('optedOut'),
   v.literal('companyId'),
   v.literal('createdAt'),
   v.literal('leadScore'),

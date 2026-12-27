@@ -12,6 +12,7 @@ import { loadLifecycleConfig } from '../leads/lifecycle';
 import { loadPropertyDefsById, type PropertyDefinitionDoc } from '../properties/definitions';
 import { smsRecipientOf } from '../sms/recipient';
 import { scheduleDrain } from './drain';
+import { optOutApplies } from './optOut';
 import { buildSendParams } from './params';
 import { loadSendAt } from './sendTime';
 
@@ -29,6 +30,7 @@ export function requireLinkBase(campaign: Doc<'campaigns'>): string | undefined 
 
 type ResendContext = {
   isSms: boolean;
+  optOutApplies: boolean;
   optimized: boolean;
   trackedLinks: CampaignTrackedLink[];
   defsById: Map<string, PropertyDefinitionDoc>;
@@ -44,6 +46,7 @@ export async function loadResendContext(
 ): Promise<ResendContext> {
   return {
     isSms: (campaign.channel ?? 'email') === 'sms',
+    optOutApplies: optOutApplies(campaign),
     optimized: campaign.sendTimeOptimized === true,
     trackedLinks: campaign.trackedLinks ?? [],
     defsById: await loadPropertyDefsById(ctx, 'lead'),
@@ -53,7 +56,7 @@ export async function loadResendContext(
   };
 }
 
-/** Sent and failed rows keep their contact and tokens, skipped rows never had any and get fresh ones; false when the lead still has no contact. */
+/** Sent and failed rows keep their contact and tokens, skipped rows never had any and get fresh ones; false when the lead still has no contact, or opted out of the channel since. */
 export async function requeueSend(
   ctx: MutationCtx,
   send: Doc<'campaignSends'>,
@@ -72,6 +75,13 @@ export async function requeueSend(
     deliveredAt: undefined,
     bouncedAt: undefined,
   };
+  if (remat.optOutApplies) {
+    const lead = await ctx.db.get(send.leadId);
+    if (lead?.optedOut?.includes(remat.isSms ? 'sms' : 'email')) {
+      await ctx.db.patch(send._id, { ...reset, sendAt: undefined, status: 'cancelled' });
+      return false;
+    }
+  }
   if (send.status === 'skipped_no_email' || send.status === 'skipped_no_phone') {
     const lead = await ctx.db.get(send.leadId);
     const contact =

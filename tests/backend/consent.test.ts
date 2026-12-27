@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { api } from '../../convex/_generated/api';
-import { asIdentity, createTestConvex, seedEmployee, setConsentChannels } from './helpers';
+import {
+  asIdentity,
+  clearPresumedConsent,
+  createTestConvex,
+  seedEmployee,
+  setConsentChannels,
+} from './helpers';
 
 /** The preference centre writes through `POST /consent/<token>`, unauthenticated on purpose (the token is the secret); an employee records a consent through `updateLeadConsent` only. */
 describe('POST /consent/<token>', () => {
@@ -16,6 +22,7 @@ describe('POST /consent/<token>', () => {
       lastName: 'Durand',
       email: 'lea@example.com',
     });
+    await clearPresumedConsent(t, leadId);
     const token = (await t.run((ctx) => ctx.db.get(leadId)))?.consentToken ?? '';
     return { t, as, type, leadId, token };
   }
@@ -72,6 +79,7 @@ describe('updateLeadConsent', () => {
       firstName: 'Lea',
       lastName: 'Durand',
     });
+    await clearPresumedConsent(t, leadId);
     const update = api.features.consent.mutations.updateLeadConsent;
     const lead = () => t.run((ctx) => ctx.db.get(leadId));
     const events = () => t.run((ctx) => ctx.db.query('consentEvents').collect());

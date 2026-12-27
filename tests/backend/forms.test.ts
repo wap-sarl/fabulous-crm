@@ -225,12 +225,12 @@ describe('capture forms', () => {
     expect(leads).toHaveLength(1);
     const lead = leads[0];
     expect(lead._id).toBe(leadId);
-    // Nothing overwritten, the empty comment filled, nothing consented, no company from a typed name.
+    // Nothing overwritten, the empty comment filled, the consent as it stood, no company from a typed name.
     expect(lead).toMatchObject({
       firstName: 'Léa',
       phone: '+33600000000',
       comment: 'Rappelez-moi',
-      marketingConsent: [],
+      marketingConsent: ['email', 'sms', 'telephone_canvassing'],
     });
     expect(lead.consentSource).toBeUndefined();
     expect(lead.companyId).toBeUndefined();

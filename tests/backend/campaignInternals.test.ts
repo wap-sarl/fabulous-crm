@@ -621,12 +621,13 @@ describe('campaign events: text messages', () => {
     });
   }
 
-  test('a STOP of a deleted contact, and a status no send answers to, change nothing', async () => {
+  test('a STOP of a deleted contact is kept for the day it is restored, a status no send answers to changes nothing', async () => {
     const w = await setup();
     const { leadId, sendId, event } = await sentSms(w, { deletedAt: NOW });
     await event('unsubscribed', NOW + 1);
-    expect((await get(w, leadId)).marketingConsent).toEqual(['email', 'sms']);
-    expect(await notesOf(w, leadId)).toEqual([]);
+    expect((await get(w, leadId)).marketingConsent).toEqual(['email']);
+    expect((await get(w, leadId)).optedOut).toEqual(['sms']);
+    expect(await notesOf(w, leadId)).toHaveLength(1);
     expect((await eventsOf(w, sendId)).map((e) => e.type)).toEqual(['unsubscribed']);
 
     await event('unsubscribed', NOW + 2, { recipient: '+33 7 00 00 00 00' });

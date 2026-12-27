@@ -2,19 +2,20 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { api } from '@crm/lib/backend';
-import type { LegalBasis } from '@crm/lib/backend';
+import type { LegalBasis, MarketingConsentChannel } from '@crm/lib/backend';
 import { Button, Spinner, Switch, toast } from '@crm/design-system';
 import { BellOff, CheckCircle } from 'lucide-react';
-import { CONSENT_CHANNEL_LABEL } from '../../lib/constants';
+import { CONSENT_CHANNELS } from '../../lib/constants';
 import { convexSiteUrl } from '../../lib/convexSite';
 import { LEGAL_BASIS_WORDING } from '../../features/subscriptions/lib/constants';
 
 type Choice = Record<string, boolean>;
+type Channels = Partial<Record<MarketingConsentChannel, boolean>>;
 
 /** The save goes to the deployment's own route, which keeps the address of the click as a hash on each consent event. */
 async function saveChoice(
   token: string,
-  body: { types?: Choice; unsubscribeAll?: boolean },
+  body: { channels?: Channels; types?: Choice; unsubscribeAll?: boolean },
 ): Promise<'saved' | 'rate_limited' | 'invalid'> {
   const response = await fetch(`${convexSiteUrl()}/consent/${encodeURIComponent(token)}`, {
     method: 'POST',
@@ -30,7 +31,7 @@ const BASIS_NOTE: Record<LegalBasis, string> = {
   legitimate_interest: 'Intérêt légitime',
 };
 
-/** The preference centre: one switch per active subscription with what it is and on what ground, and a way out of everything at once. */
+/** The preference centre: one switch per channel, under it one per active subscription with what it is and on what ground, and a way out of everything at once. */
 export function ConsentPage() {
   const { token } = useParams<{ token: string }>();
   const consent = useQuery(
@@ -39,6 +40,8 @@ export function ConsentPage() {
   );
 
   const [choice, setChoice] = useState<Choice>({});
+  // The channels switched here, and only those: the others are not sent.
+  const [channels, setChannels] = useState<Channels>({});
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState<'kept' | 'none' | null>(null);
 
@@ -46,8 +49,13 @@ export function ConsentPage() {
   useEffect(() => {
     if (consent) {
       setChoice(Object.fromEntries(consent.types.map((t) => [t._id, t.subscribed])));
+      setChannels({});
     }
   }, [consent]);
+
+  const consented = (channel: MarketingConsentChannel) =>
+    consent?.marketingConsent.includes(channel) ?? false;
+  const channelOn = (channel: MarketingConsentChannel) => channels[channel] ?? consented(channel);
 
   const finish = (result: Awaited<ReturnType<typeof saveChoice>>, outcome: 'kept' | 'none') => {
     if (result === 'saved') setSaved(outcome);
@@ -56,11 +64,17 @@ export function ConsentPage() {
   };
 
   const save = async () => {
-    if (!token) return;
+    if (!token || !consent) return;
     setSubmitting(true);
     try {
-      const anyOn = Object.values(choice).some(Boolean);
-      finish(await saveChoice(token, { types: choice }), anyOn ? 'kept' : 'none');
+      // A channel refused takes its subscriptions with it on the server: they are not sent.
+      const types = Object.fromEntries(
+        consent.types
+          .filter((t) => channelOn(t.channel))
+          .map((t) => [t._id, choice[t._id] ?? false]),
+      );
+      const anyOn = CONSENT_CHANNELS.some((c) => channelOn(c.value));
+      finish(await saveChoice(token, { channels, types }), anyOn ? 'kept' : 'none');
     } catch {
       toast.error('Une erreur est survenue.');
     } finally {
@@ -129,49 +143,58 @@ export function ConsentPage() {
               Bonjour {consent.firstName} {consent.lastName}, choisissez ce que vous souhaitez
               recevoir de notre part.
             </p>
-            {consent.types.length === 0 ? (
-              <p className="mt-6 text-sm text-muted-foreground">
-                {consent.marketingConsent.length > 0
-                  ? `Vous êtes inscrit par ${consent.marketingConsent
-                      .map((c) => CONSENT_CHANNEL_LABEL[c].toLowerCase())
-                      .join(', ')}.`
-                  : 'Vous n’êtes inscrit à aucune de nos communications.'}
-              </p>
-            ) : (
-              <ul className="mt-6 flex flex-col gap-3">
-                {consent.types.map((type) => (
-                  <li
-                    key={type._id}
-                    className="flex items-start justify-between gap-4 rounded-lg border border-input p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-ink">
-                        {type.name}
-                        <span className="ml-2 text-xs font-normal text-faint">
-                          {CONSENT_CHANNEL_LABEL[type.channel]} · {BASIS_NOTE[type.legalBasis]}
-                        </span>
-                      </p>
-                      {type.description && (
-                        <p className="mt-0.5 text-sm text-muted-foreground">{type.description}</p>
-                      )}
-                      <p className="mt-1 text-xs text-faint">
-                        {LEGAL_BASIS_WORDING[type.legalBasis]}
-                      </p>
-                    </div>
+            <ul className="mt-6 flex flex-col gap-3">
+              {CONSENT_CHANNELS.map((channel) => (
+                <li key={channel.value} className="rounded-lg border border-input p-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm font-medium text-ink">{channel.label}</p>
                     <Switch
-                      checked={choice[type._id] ?? false}
-                      onCheckedChange={(on) => setChoice((prev) => ({ ...prev, [type._id]: on }))}
-                      aria-label={type.name}
+                      checked={channelOn(channel.value)}
+                      onCheckedChange={(on) =>
+                        setChannels((prev) => ({ ...prev, [channel.value]: on }))
+                      }
+                      aria-label={channel.label}
                     />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {consent.types.length > 0 && (
-              <Button className="mt-6 w-full" onClick={save} loading={submitting}>
-                Enregistrer mes préférences
-              </Button>
-            )}
+                  </div>
+                  {consent.types
+                    .filter((type) => type.channel === channel.value)
+                    .map((type) => (
+                      <div
+                        key={type._id}
+                        className="mt-3 flex items-start justify-between gap-4 border-t border-border pt-3 pl-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm text-ink">
+                            {type.name}
+                            <span className="ml-2 text-xs text-faint">
+                              {BASIS_NOTE[type.legalBasis]}
+                            </span>
+                          </p>
+                          {type.description && (
+                            <p className="mt-0.5 text-sm text-muted-foreground">
+                              {type.description}
+                            </p>
+                          )}
+                          <p className="mt-1 text-xs text-faint">
+                            {LEGAL_BASIS_WORDING[type.legalBasis]}
+                          </p>
+                        </div>
+                        <Switch
+                          checked={channelOn(channel.value) && (choice[type._id] ?? false)}
+                          disabled={!channelOn(channel.value)}
+                          onCheckedChange={(on) =>
+                            setChoice((prev) => ({ ...prev, [type._id]: on }))
+                          }
+                          aria-label={type.name}
+                        />
+                      </div>
+                    ))}
+                </li>
+              ))}
+            </ul>
+            <Button className="mt-6 w-full" onClick={save} loading={submitting}>
+              Enregistrer mes préférences
+            </Button>
             <Button
               variant="outline"
               className="mt-3 w-full"

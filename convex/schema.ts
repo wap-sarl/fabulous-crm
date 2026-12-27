@@ -28,7 +28,11 @@ import {
   formVisitorTokenValidator,
 } from './_lib/validators/forms';
 import { scoringRuleValidator, scoringStateValidator } from './_lib/validators/scoring';
-import { consentEventValidator, subscriptionTypeValidator } from './_lib/validators/subscriptions';
+import {
+  consentEventValidator,
+  optOutKeyValidator,
+  subscriptionTypeValidator,
+} from './_lib/validators/subscriptions';
 import { emailTemplateValidator, snippetValidator } from './_lib/validators/emailTemplates';
 import { appConfigValidator } from './_lib/validators/appConfig';
 import {
@@ -318,6 +322,8 @@ const tables = {
   subscriptionTypes: defineTable(subscriptionTypeValidator),
   // Every change of a contact's consent, never edited: the proof of when and how it was collected.
   consentEvents: defineTable(consentEventValidator).index('by_lead', ['leadId', 'at']),
+  // The refusals of contacts deleted for good, by hashed address: never purged, that is their purpose.
+  optOutKeys: defineTable(optOutKeyValidator).index('by_key', ['key']),
 
   leads: defineTable(leadValidator)
     // [lifecycleStage, _creationTime]: single-stage filter under the default sort.

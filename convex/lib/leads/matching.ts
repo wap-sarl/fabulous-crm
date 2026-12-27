@@ -50,6 +50,8 @@ function getFieldValue(
     case 'marketingConsent':
       // Array value; `contains` does membership, isEmpty/isNotEmpty test presence.
       return lead.marketingConsent;
+    case 'optedOut':
+      return lead.optedOut;
     case 'companyId':
       return lead.companyId;
     case 'createdAt':
