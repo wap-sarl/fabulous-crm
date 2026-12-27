@@ -16,7 +16,19 @@ export type ConsentChoice = {
   channels?: MarketingConsentChannel[];
   types?: { typeId: Id<'subscriptionTypes'>; status: SubscriptionStatus }[];
   unsubscribeAll?: boolean;
+  /** Channels refused outright, recorded even when the person never consented to them. */
+  refused?: MarketingConsentChannel[];
 };
+
+/** Channel-by-channel changes as a choice: what is not named stays as it stands on the lead now, and each « out » is a refusal, whether or not they had consented. */
+export function channelChanges(
+  lead: Pick<Doc<'leads'>, 'marketingConsent'>,
+  changes: { channel: MarketingConsentChannel; status: SubscriptionStatus }[],
+): Pick<ConsentChoice, 'channels' | 'refused'> {
+  const of = (status: SubscriptionStatus) =>
+    changes.filter((change) => change.status === status).map((change) => change.channel);
+  return { channels: [...new Set([...lead.marketingConsent, ...of('in')])], refused: of('out') };
+}
 
 /** Where a choice came from: `ipHash` for the person's own click, `userId` and `note` for one an employee recorded. */
 export type ConsentOrigin = {
@@ -27,7 +39,13 @@ export type ConsentOrigin = {
   at?: number;
 };
 
-type Standing = Pick<Doc<'leads'>, 'marketingConsent' | 'subscriptions'>;
+type Standing = Pick<Doc<'leads'>, 'marketingConsent' | 'subscriptions' | 'optedOut'>;
+export const ALL_CHANNELS: MarketingConsentChannel[] = [
+  'email',
+  'sms',
+  'telephone_canvassing',
+  'postal',
+];
 type Change = {
   typeId?: Id<'subscriptionTypes'>;
   channel?: MarketingConsentChannel;
@@ -49,6 +67,12 @@ function diffConsent(
     const from = status(before.marketingConsent.includes(channel));
     const to = status(after.marketingConsent.includes(channel));
     if (from !== to) changes.push({ channel, from, to });
+  }
+  // A refusal by someone who never consented: no status changes, the event is the proof of it.
+  for (const channel of after.optedOut ?? []) {
+    if (!before.optedOut?.includes(channel) && !before.marketingConsent.includes(channel)) {
+      changes.push({ channel, from: 'out', to: 'out' });
+    }
   }
   for (const type of types) {
     const from = status(isSubscribed(before, type));
@@ -78,8 +102,9 @@ function standingAfter(
     for (const entry of entries.values()) set(entry.typeId, 'out');
     for (const type of types) set(type._id, 'out');
   }
-  if (choice.channels) {
-    const kept = new Set(choice.channels);
+  if (choice.channels || choice.refused) {
+    const kept = new Set(choice.channels ?? channels);
+    for (const channel of choice.refused ?? []) kept.delete(channel);
     for (const type of types) {
       if (channels.includes(type.channel) && !kept.has(type.channel)) set(type._id, 'out');
     }
@@ -88,10 +113,23 @@ function standingAfter(
   for (const { typeId, status: next } of choice.types ?? []) {
     const type = types.find((t) => t._id === typeId);
     if (!type) continue;
+    // A channel refused in the same choice wins over a type of it left on.
+    if (next === 'in' && choice.refused?.includes(type.channel)) continue;
     set(typeId, next);
     if (next === 'in' && !channels.includes(type.channel)) channels.push(type.channel);
   }
-  return { marketingConsent: channels, subscriptions: [...entries.values()] };
+  // Every channel left or refused, less the ones joined.
+  const out = new Set([
+    ...(lead.optedOut ?? []),
+    ...lead.marketingConsent,
+    ...(choice.refused ?? []),
+    ...(choice.unsubscribeAll ? ALL_CHANNELS : []),
+  ]);
+  return {
+    marketingConsent: channels,
+    subscriptions: [...entries.values()],
+    optedOut: [...out].filter((channel) => !channels.includes(channel)),
+  };
 }
 
 /** A person's choice applied to their record: the lead patched, one event per change kept for good, the audit entry and the workflows told; nothing written when nothing changed. */
@@ -112,6 +150,7 @@ export async function applyConsentChoice(
   await ctx.db.patch(lead._id, {
     marketingConsent: after.marketingConsent,
     subscriptions: after.subscriptions,
+    optedOut: after.optedOut,
     consentUpdatedAt: at,
     consentSource: origin.source,
     updatedAt: at,
@@ -139,36 +178,45 @@ export async function applyConsentChoice(
   return { changed: true };
 }
 
+type ConsentHistory = {
+  last: Map<MarketingConsentChannel, SubscriptionStatus>;
+  /** The contact came from a form, whose events start at the creation: a channel without one was never asked. */
+  complete: boolean;
+};
+
 /** Where a contact's last word on each channel stands, among their last events: withdrawn when that word is « out », a withdrawal later reversed is none. */
-async function lastWordOnChannels(
-  ctx: MutationCtx,
-  leadId: Id<'leads'>,
-): Promise<Map<MarketingConsentChannel, SubscriptionStatus>> {
+async function lastWordOnChannels(ctx: MutationCtx, lead: Doc<'leads'>): Promise<ConsentHistory> {
   const events = await ctx.db
     .query('consentEvents')
-    .withIndex('by_lead', (q) => q.eq('leadId', leadId))
+    .withIndex('by_lead', (q) => q.eq('leadId', lead._id))
     .order('desc')
     .take(WITHDRAWALS_LOOKBACK);
   const last = new Map<MarketingConsentChannel, SubscriptionStatus>();
   for (const event of events) {
     if (event.channel && !last.has(event.channel)) last.set(event.channel, event.to);
   }
-  return last;
+  return {
+    last,
+    complete: lead.consentSource === 'form' || events.some((event) => event.source === 'form'),
+  };
 }
 
 // A person changes their mind a few times, not hundreds: the withdrawals are among their last events.
 const WITHDRAWALS_LOOKBACK = 200;
 
-/** Whether a record withdrew a channel it lacks: its last word on it says so, or, for a withdrawal from before the events existed, its consent changed after the other record's grant. */
+/** Whether a record withdrew a channel it lacks: it is marked opted out, its last word on it says so, or, for a withdrawal from before the events existed, its consent changed after the other record's grant. */
 function withdrew(
   record: Doc<'leads'>,
-  lastWord: Map<MarketingConsentChannel, SubscriptionStatus>,
+  history: ConsentHistory,
   other: Doc<'leads'>,
   channel: MarketingConsentChannel,
 ): boolean {
   if (record.marketingConsent.includes(channel)) return false;
-  const word = lastWord.get(channel);
+  // An opt-out backfilled from a send has no event.
+  if (record.optedOut?.includes(channel)) return true;
+  const word = history.last.get(channel);
   if (word !== undefined) return word === 'out';
+  if (history.complete) return false;
   return (record.consentUpdatedAt ?? 0) > (other.consentUpdatedAt ?? 0);
 }
 
@@ -178,11 +226,14 @@ export async function mergeConsent(
   survivor: Doc<'leads'>,
   absorbed: Doc<'leads'>,
 ): Promise<Partial<
-  Pick<Doc<'leads'>, 'marketingConsent' | 'subscriptions' | 'consentUpdatedAt' | 'consentSource'>
+  Pick<
+    Doc<'leads'>,
+    'marketingConsent' | 'subscriptions' | 'optedOut' | 'consentUpdatedAt' | 'consentSource'
+  >
 > | null> {
   const [mine, theirs] = await Promise.all([
-    lastWordOnChannels(ctx, survivor._id),
-    lastWordOnChannels(ctx, absorbed._id),
+    lastWordOnChannels(ctx, survivor),
+    lastWordOnChannels(ctx, absorbed),
   ]);
   const marketingConsent = [
     ...new Set([...survivor.marketingConsent, ...absorbed.marketingConsent]),
@@ -196,7 +247,15 @@ export async function mergeConsent(
     const mine = entries.get(theirs.typeId);
     if (!mine || theirs.at > mine.at) entries.set(theirs.typeId, theirs);
   }
-  const after = { marketingConsent, subscriptions: [...entries.values()] };
+  const optedOut = [
+    ...new Set([
+      ...(survivor.optedOut ?? []),
+      ...(absorbed.optedOut ?? []),
+      ...survivor.marketingConsent,
+      ...absorbed.marketingConsent,
+    ]),
+  ].filter((channel) => !marketingConsent.includes(channel));
+  const after = { marketingConsent, subscriptions: [...entries.values()], optedOut };
   const changes = diffConsent(survivor, after, await loadActiveSubscriptionTypes(ctx));
   const entriesChanged =
     JSON.stringify(survivor.subscriptions ?? []) !== JSON.stringify(after.subscriptions);

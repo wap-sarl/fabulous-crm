@@ -145,7 +145,12 @@ export function LeadDetailPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-faint">Aucun consentement.</p>
+              <p className="text-sm text-faint">Aucun consentement enregistré.</p>
+            )}
+            {!!lead.optedOut?.length && (
+              <p className="mb-1 text-sm font-medium text-destructive" data-testid="opted-out">
+                Désinscrit : {lead.optedOut.map((c) => CONSENT_CHANNEL_LABEL[c]).join(', ')}
+              </p>
             )}
             <LeadSubscriptions lead={lead} />
             <KeyValueList>
@@ -153,7 +158,11 @@ export function LeadDetailPage() {
                 {lead.consentUpdatedAt ? dateTimeFormat.format(lead.consentUpdatedAt) : '—'}
               </KeyValueRow>
               <KeyValueRow label="Source">
-                {lead.consentSource ? (CONSENT_SOURCE_LABEL[lead.consentSource] ?? '—') : '—'}
+                {lead.consentSource
+                  ? (CONSENT_SOURCE_LABEL[lead.consentSource] ?? '—')
+                  : lead.marketingConsent.length > 0
+                    ? 'Présumé à la création'
+                    : '—'}
               </KeyValueRow>
             </KeyValueList>
             <Button

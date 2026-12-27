@@ -17,6 +17,7 @@ import {
   PURGE_ROW_PAGE,
   type PurgeCounts,
 } from '../../lib/retention/budget';
+import { keepRefusals } from '../../lib/consent/address';
 import { purgeLeadRows } from '../../lib/retention/rows';
 import { collect } from '../../lib/rgpd/access';
 import { loadVisibility, moduleAllows } from '../../lib/roles/visibility';
@@ -242,6 +243,7 @@ export const eraseStep = internalMutation({
       for (const row of own) await ctx.db.delete(row._id);
       state.counts.auditLogs += own.length;
       if (own.length >= PURGE_ROW_PAGE) return again(addCounts(sofar, state.counts));
+      await keepRefusals(ctx, lead);
       await ctx.db.delete(leadId);
       state.counts.leads += 1;
     }

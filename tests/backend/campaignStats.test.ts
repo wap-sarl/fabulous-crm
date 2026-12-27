@@ -115,7 +115,7 @@ function countedByHand(sends: Doc<'campaignSends'>[]): CampaignStats {
   const having = (pick: (send: Doc<'campaignSends'>) => boolean) => sends.filter(pick).length;
   return {
     pending: having((s) => s.status === 'pending'),
-    skipped: having((s) => s.status === 'skipped_no_email' || s.status === 'skipped_no_phone'),
+    skipped: having((s) => s.status.startsWith('skipped') || s.status === 'cancelled'),
     delivered: having((s) => s.deliveredAt !== undefined),
     opened: having((s) => s.openedAt !== undefined),
     clicked: having((s) => s.clickedAt !== undefined),
@@ -268,14 +268,15 @@ describe('the counters of a campaign', () => {
 
     await w.t.run((ctx) => ctx.db.patch(campaignId, { status: 'preparing' }));
     await w.t.mutation(fn.resendCampaignBatch, { campaignId });
+    // Who replied STOP is not written to again.
+    expect((await sendsOf(w, campaignId)).map((s) => s.status)).toEqual(['cancelled', 'pending']);
     for (const send of await sendsOf(w, campaignId)) {
-      expect(send).toMatchObject({ status: 'pending' });
       expect(send.deliveredAt).toBeUndefined();
       expect(send.bouncedAt).toBeUndefined();
     }
     // Never more delivered than sent: nothing has left yet.
     expect(await expectCounted(w, campaignId)).toMatchObject({
-      pending: 2,
+      pending: 1,
       delivered: 0,
       bounced: 0,
       replied: 1,

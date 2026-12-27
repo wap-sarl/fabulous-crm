@@ -38,6 +38,12 @@ export const consentEventValidator = v.object({
   note: v.optional(v.string()),
 });
 
+/** What a contact had refused when their record was deleted for good, under a keyed hash of their e-mail or phone (lib/consent/address.ts). */
+export const optOutKeyValidator = v.object({
+  key: v.string(),
+  channels: v.array(marketingConsentChannelValidator),
+});
+
 export type LegalBasis = Infer<typeof legalBasisValidator>;
 export type SubscriptionType = Infer<typeof subscriptionTypeValidator>;
 

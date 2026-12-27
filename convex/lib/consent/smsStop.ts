@@ -12,7 +12,9 @@ export async function smsStopped(ctx: Pick<QueryCtx, 'db'>, lead: Doc<'leads'>):
     .order('desc')
     .filter((q) => q.eq(q.field('channel'), 'sms'))
     .first();
-  return (last ?? { source: lead.consentSource }).source === 'sms_stop';
+  if (last) return last.source === 'sms_stop';
+  // A refusal without an event was carried over from another record of the number: a STOP, for all anyone knows.
+  return lead.consentSource === 'sms_stop' || (lead.optedOut?.includes('sms') ?? false);
 }
 
 /** The trace of a STOP on a contact who has no SMS consent to lose. */
@@ -27,17 +29,12 @@ export async function insertStopEvent(ctx: MutationCtx, lead: Doc<'leads'>, at: 
   });
 }
 
-/** A STOP received: the channel goes and each SMS type with it; without a consent to withdraw it is kept all the same, a person written to from their page may never have given one. Once per STOP. */
+/** A STOP received: the channel goes and each SMS type with it; without a consent to withdraw the refusal is kept all the same, a person written to from their page may never have given one. Once per STOP. */
 export async function recordSmsStop(ctx: MutationCtx, lead: Doc<'leads'>): Promise<void> {
   if (await smsStopped(ctx, lead)) return;
   const at = Date.now();
-  if (lead.marketingConsent.includes('sms')) {
-    await applyConsentChoice(
-      ctx,
-      lead,
-      { channels: lead.marketingConsent.filter((channel) => channel !== 'sms') },
-      { source: 'sms_stop' },
-    );
+  if (lead.marketingConsent.includes('sms') || !lead.optedOut?.includes('sms')) {
+    await applyConsentChoice(ctx, lead, { refused: ['sms'] }, { source: 'sms_stop' });
   } else {
     await insertStopEvent(ctx, lead, at);
   }

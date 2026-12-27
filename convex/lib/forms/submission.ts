@@ -315,6 +315,12 @@ export async function hashClientIp(ip: string): Promise<string> {
   return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip)));
 }
 
+/** A personal value kept only to be recognised again, keyed by the deployment's secret for that purpose. */
+export async function keyedHash(purpose: string, value: string): Promise<string> {
+  const key = await hmacKey(purpose);
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value)));
+}
+
 /** The render stamp a definition carries: the time, signed with the form's id so a bot cannot make one up. */
 export async function signRender(formId: string, ts: number): Promise<string> {
   const key = await hmacKey('form-render');

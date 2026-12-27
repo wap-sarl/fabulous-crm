@@ -615,7 +615,9 @@ describe('extension seam', () => {
     );
     expect(audit?.metadata).toEqual({
       source: 'public_link',
-      changes: { marketingConsent: { old: [], new: ['email'] } },
+      changes: {
+        marketingConsent: { old: ['email', 'sms', 'telephone_canvassing'], new: ['email'] },
+      },
     });
   });
 

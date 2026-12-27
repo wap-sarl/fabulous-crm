@@ -1,6 +1,7 @@
 import type { HttpRouter } from 'convex/server';
 import { internal } from '../../_generated/api';
 import { httpAction } from '../../_generated/server';
+import { ALL_CHANNELS } from '../../lib/consent/choice';
 import { hashClientIp } from '../../lib/forms/submission';
 import { PUBLIC_CORS } from '../../lib/http/cors';
 import { clientIpOf, enforceRateLimit } from '../../lib/security/rateLimits';
@@ -28,16 +29,24 @@ export function registerConsentRoutes(http: HttpRouter): void {
         return consentJson({ ok: false, code: 'rate_limited' }, 429);
       }
       const body = (await request.json().catch(() => null)) as {
+        channels?: Record<string, unknown>;
         types?: Record<string, unknown>;
         unsubscribeAll?: unknown;
       } | null;
       if (!body || typeof body !== 'object')
         return consentJson({ ok: false, code: 'invalid_body' }, 400);
+      const statusOf = (on: boolean) => (on ? ('in' as const) : ('out' as const));
       const types = Object.entries(body.types ?? {}).flatMap(([id, on]) =>
-        typeof on === 'boolean' ? [{ id, status: on ? ('in' as const) : ('out' as const) }] : [],
+        typeof on === 'boolean' ? [{ id, status: statusOf(on) }] : [],
       );
+      // A name that is no channel is ignored, as an id that names no type is.
+      const channels = ALL_CHANNELS.flatMap((channel) => {
+        const on = body.channels?.[channel];
+        return typeof on === 'boolean' ? [{ channel, status: statusOf(on) }] : [];
+      });
       const result = await ctx.runMutation(internal.features.consent.internal.applyConsentByToken, {
         token,
+        channels,
         types,
         unsubscribeAll: body.unsubscribeAll === true,
         ipHash: await hashClientIp(clientIpOf(request)),

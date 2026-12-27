@@ -155,6 +155,7 @@ function readEmailEvent(body: unknown): MessagingEvent[] {
   const event = body as {
     event?: string;
     'message-id'?: string;
+    email?: string;
     ts_epoch?: number; // ms
     ts_event?: number; // seconds
     link?: string;
@@ -167,6 +168,7 @@ function readEmailEvent(body: unknown): MessagingEvent[] {
     {
       channel: 'email',
       messageId,
+      recipient: typeof event.email === 'string' ? event.email : undefined,
       type,
       eventAt:
         event.ts_epoch ?? (event.ts_event !== undefined ? event.ts_event * 1000 : Date.now()),
@@ -289,6 +291,7 @@ export const brevoMessaging: MessagingProvider = {
         events?: {
           event: string;
           messageId: string;
+          email?: string;
           date: string;
           link?: string;
           reason?: string;
@@ -301,6 +304,7 @@ export const brevoMessaging: MessagingProvider = {
           {
             channel: 'email' as const,
             messageId: row.messageId,
+            recipient: row.email,
             type,
             eventAt: Date.parse(row.date),
             url: row.link,

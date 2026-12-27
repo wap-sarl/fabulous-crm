@@ -7,7 +7,7 @@ import {
 } from '../../_lib/validators/crm';
 import { follows } from '../../_lib/validators/fields';
 import { consentNoteSchema } from '../../_lib/validators/subscriptions';
-import { applyConsentChoice } from '../../lib/consent/choice';
+import { applyConsentChoice, channelChanges } from '../../lib/consent/choice';
 
 /** An employee records what the person told them (phone, paper, in person). Only the changes are sent, so a withdrawal that arrived meanwhile on another channel stands; granting anything takes a note saying how the consent was collected, the proof the organisation owes. */
 export const updateLeadConsent = employeeMutation({
@@ -30,15 +30,10 @@ export const updateLeadConsent = employeeMutation({
     if (grants && !note) throw refusal('consent_note_required');
     if (note && !follows(consentNoteSchema, note)) throw refusal('consent_note_too_long');
 
-    const channels = new Set(lead.marketingConsent);
-    for (const { channel, status } of args.channels) {
-      if (status === 'in') channels.add(channel);
-      else channels.delete(channel);
-    }
     await applyConsentChoice(
       ctx,
       lead,
-      { channels: [...channels], types: args.types },
+      { ...channelChanges(lead, args.channels), types: args.types },
       { source: 'crm', userId: ctx.userId, note },
     );
     return null;

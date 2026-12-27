@@ -9,6 +9,7 @@ import {
   pinClock,
   runAll,
   seedEmployee,
+  clearPresumedConsent,
   setConsentChannels,
   type T,
   seedBrevo,
@@ -62,6 +63,7 @@ async function setup(): Promise<{
     email: 'ada@example.com',
   });
   const token = (await t.run((ctx) => ctx.db.get(leadId)))?.consentToken ?? '';
+  await clearPresumedConsent(t, leadId);
   await setConsentChannels(t, leadId, ['email']);
   return { t, as, types, leadId, token };
 }
@@ -208,12 +210,13 @@ describe('where a contact stands', () => {
     await post(t, token, { types: { [liId]: false } });
     expect(await standingOn(liId)).toBe(false);
 
-    // Bob never consented to e-mail (an employee created him): out of everything, the legitimate interest included.
+    // Bob never consented to e-mail (created before the consent was presumed): out of everything, the legitimate interest included.
     const bobId = await as.mutation(api.features.leads.mutations.createLead, {
       firstName: 'Bob',
       lastName: 'Martin',
       email: 'bob@example.com',
     });
+    await clearPresumedConsent(t, bobId);
     const bobToken = (await t.run((ctx) => ctx.db.get(bobId)))?.consentToken ?? '';
     const bob = await standing(t, bobToken);
     expect(bob?.types.map((x) => [x.name, x.subscribed])).toEqual([
@@ -414,11 +417,18 @@ describe('the preference centre', () => {
       false,
     ]);
     const events = await eventsOf(t, leadId);
-    const last = events.slice(-3);
+    // The channels never consented to are refused as well.
+    const last = events.slice(-5);
     const key = (e: { channel?: string; typeId?: string; to: string }) =>
       `${e.channel ?? e.typeId}:${e.to}`;
     expect(last.map(key).sort()).toEqual(
-      ['email:out', 'sms:out', `${types.newsletter}:out`].sort(),
+      [
+        'email:out',
+        'sms:out',
+        'telephone_canvassing:out',
+        'postal:out',
+        `${types.newsletter}:out`,
+      ].sort(),
     );
 
     // The same choice saved again, or a choice that confirms where one stands, changes nothing: no event, no workflow.
@@ -552,6 +562,7 @@ describe('consent events elsewhere', () => {
     });
     // The survivor withdrew e-mail; the absorbed record holds e-mail and SMS.
     await setConsentChannels(t, leadId, []);
+    await clearPresumedConsent(t, absorbedId);
     await setConsentChannels(t, absorbedId, ['email', 'sms']);
     const earlier = NOW - 1000;
     await t.run(async (ctx) => {
@@ -597,6 +608,7 @@ describe('consent events elsewhere', () => {
       lastName: 'L.',
       email: 'ada.l@example.com',
     });
+    await clearPresumedConsent(t, twinId);
     await setConsentChannels(t, twinId, ['email']);
     await as.mutation(api.features.duplicates.mutations.mergeLeads, {
       survivorId: leadId,

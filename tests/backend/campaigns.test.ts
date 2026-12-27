@@ -72,6 +72,7 @@ describe('recipient resolution by consent (matchingLeadsPage)', () => {
       email: 'non@example.com',
     });
     await setConsentChannels(t, consenting, ['email']);
+    await setConsentChannels(t, notConsenting, []);
 
     const result = await matchingLeads(as, emailConsentFilter);
     expect(result.leadIds).toContain(consenting);
@@ -264,6 +265,7 @@ describe('createCampaign', () => {
       email: 'non@example.com',
     });
     await setConsentChannels(t, consenting, ['email']);
+    await setConsentChannels(t, notConsenting, []);
 
     const campaignId = await as.mutation(api.features.campaigns.mutations.createCampaign, {
       name: 'Marketing filtrée',

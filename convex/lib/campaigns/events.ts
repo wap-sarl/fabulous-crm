@@ -3,11 +3,9 @@ import type { MutationCtx } from '../../_generated/server';
 import type { CampaignEvent, CampaignEventType } from '../../_lib/validators/crm';
 import type { EmailEvent, SmsEvent } from '../../_lib/validators/messaging';
 import type { WorkflowEmailEvent, WorkflowSmsEvent } from '../../_lib/validators/workflows';
-import { applyConsentChoice } from '../consent/choice';
+import { refuseEmail } from '../consent/address';
 import { recordSmsStop } from '../consent/smsStop';
-import { insertSystemNote } from '../leads/notes';
 import { BEHAVIOURAL_CAMPAIGN_EVENTS, profilingExcluded, stampLeadSignal } from '../leads/signals';
-import { isNotDeleted } from '../shared/db';
 import { dispatchWorkflowTrigger } from '../workflows/dispatch';
 
 /** Campaign event → workflow trigger event, per channel. Unmapped types don't trigger. */
@@ -88,8 +86,19 @@ export async function recordEmailEvent(
     .query('campaignSends')
     .withIndex('by_providerMessageId', (q) => q.eq('providerMessageId', args.messageId))
     .first();
+  // The provider's own unsubscribe (its link, or the mailbox's List-Unsubscribe button) and a spam complaint are an e-mail opt-out that names no type: the channel goes, and each e-mail type with it, as a STOP does for SMS. A workflow's or an employee's e-mail has no send, its unsubscribe counts all the same.
+  if (args.type === 'unsubscribed' || args.type === 'spam') {
+    await refuseEmail(ctx, {
+      email: args.recipient ?? send?.email,
+      leadId: send?.leadId,
+      note:
+        args.type === 'spam'
+          ? 'Désinscription email : le contact a signalé un e-mail comme indésirable.'
+          : 'Désinscription email : le contact s’est désabonné depuis un e-mail (lien du fournisseur ou de sa messagerie).',
+    });
+  }
   if (!send) {
-    // Dev-whitelist skips and non-campaign transactional mail land here.
+    // Dev-whitelist skips and mail outside the campaigns land here.
     console.warn('E-mail event: no campaignSend for messageId', args.messageId);
     return;
   }
@@ -114,27 +123,9 @@ export async function recordEmailEvent(
     await ctx.db.patch(send._id, { clickedAt: args.eventAt });
   }
   // A click on the consent link stays a click, the preference centre says what the person decided.
-  if (type !== 'unsubscribed') return;
-  if (send.unsubscribedAt === undefined) {
+  if (type === 'unsubscribed' && send.unsubscribedAt === undefined) {
     await ctx.db.patch(send._id, { unsubscribedAt: args.eventAt });
   }
-
-  // The provider's own unsubscribe (its link, or the mailbox's List-Unsubscribe button) is an email opt-out that names no type: the channel goes, and each email type with it, as a STOP does for SMS.
-  const lead = await ctx.db.get(send.leadId);
-  if (!lead || lead.deletedAt !== undefined) return;
-  if (!lead.marketingConsent.includes('email')) return;
-  await applyConsentChoice(
-    ctx,
-    lead,
-    { channels: lead.marketingConsent.filter((channel) => channel !== 'email') },
-    { source: 'email_unsubscribe' },
-  );
-  await insertSystemNote(
-    ctx,
-    lead._id,
-    'Désinscription email : le contact s’est désabonné depuis un e-mail (lien du fournisseur ou de sa messagerie).',
-    Date.now(),
-  );
 }
 
 /** SMS event → the first-only lifecycle marker it stamps on the send. */
@@ -200,7 +191,7 @@ export async function recordSmsEvent(
   }
 }
 
-/** The live contacts a STOP speaks for: the one the send was for, and those who have the number, which is what the person refused. */
+/** The contacts a STOP speaks for, deleted ones included as they may be restored: the one the send was for, and those who have the number, which is what the person refused. */
 async function stopSmsOf(
   ctx: MutationCtx,
   sentTo: Id<'leads'> | undefined,
@@ -216,5 +207,5 @@ async function stopSmsOf(
       .take(SAME_NUMBER);
     for (const lead of sharing) leads.set(lead._id, lead);
   }
-  for (const lead of leads.values()) if (isNotDeleted(lead)) await recordSmsStop(ctx, lead);
+  for (const lead of leads.values()) await recordSmsStop(ctx, lead);
 }

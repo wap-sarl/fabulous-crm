@@ -98,7 +98,12 @@ export const LeadTableRow = memo(
               ))}
             </span>
           ) : (
-            <span className="text-xs text-placeholder">Aucun</span>
+            !lead.optedOut?.length && <span className="text-xs text-placeholder">Aucun</span>
+          )}
+          {!!lead.optedOut?.length && (
+            <span className="text-xs font-medium text-destructive">
+              Désinscrit : {lead.optedOut.map((c) => CONSENT_CHIP_LABEL[c] ?? c).join(', ')}
+            </span>
           )}
         </TableCell>
         <TableCell className="whitespace-nowrap font-mono text-[12.5px] text-soft">

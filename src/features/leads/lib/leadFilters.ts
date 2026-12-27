@@ -56,6 +56,12 @@ function leadFilterFields(): StandardFieldSpec<LeadStandardField>[] {
     { field: 'lastPageViewAt', label: 'A visité une page', type: 'timestamp', group: BEHAVIOUR },
     { field: 'pageViewCount', label: 'Pages vues (nombre)', type: 'number', group: BEHAVIOUR },
     { field: 'visitedPages', label: 'Pages visitées (chemin)', type: 'pages', group: BEHAVIOUR },
+    {
+      field: 'optedOut',
+      label: 'Désinscrit de',
+      type: 'checkbox',
+      options: CONSENT_CHANNELS.map((c) => ({ value: c.value, label: c.label })),
+    },
     // Its value control loads the lists itself, when a rule on them is shown.
     { field: 'listIds', label: 'Listes', type: 'list', group: BEHAVIOUR },
     // The same for the subscription types.
