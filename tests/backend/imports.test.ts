@@ -333,7 +333,10 @@ describe('advanced import', () => {
     expect(leads.map((l) => l.address?.postalCode)).toEqual(['06110']);
   });
 
-  test('a batch over a transaction limit is halved until it passes, every row once', async () => {
+  test.each([
+    'Too many bytes read in a single function execution (limit: 1 bytes).',
+    'Function execution timed out (maximum duration: 1s)',
+  ])('a batch over a limit is halved until it passes, every row once: %s', async (limit) => {
     const { t, as } = await setup();
     const total = IMPORT_BATCH_SIZE * 2 + 50;
     const rows = Array.from({ length: total }, (_, i) => ({
@@ -347,7 +350,7 @@ describe('advanced import', () => {
         calls += 1;
         // The first batch passes, so the split happens part-way through the file.
         if (calls > 1 && count > IMPORT_BATCH_SIZE / 4) {
-          throw new Error('Too many bytes read in a single function execution (limit: 1 bytes).');
+          throw new Error(limit);
         }
       },
     });
