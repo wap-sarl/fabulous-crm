@@ -56,7 +56,7 @@ export type LeadImportPlan =
       lead: Doc<'leads'>;
       customProperties: Record<string, PropertyValue> | undefined;
     }
-  /** No email match, but a contact with the same RPPS, or the same name and address: the caller decides between update and create. */
+  /** No email match, but a contact with the same RPPS, or the same name in the same city or postal code: the caller decides between update and create. */
   | { kind: 'duplicate'; lead: Doc<'leads'>; reasons: ImportMatchReason[] };
 
 /** The contact a row updates: the live one on that email, else a deleted one to revive, as the API does. */

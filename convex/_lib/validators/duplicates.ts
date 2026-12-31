@@ -45,7 +45,7 @@ export const duplicateScanValidator = v.object({
 
 export type LeadDedupe = Infer<typeof leadDedupeValidator>;
 export type DuplicateReason = Infer<typeof duplicateReasonValidator>;
-/** Why an import row is an existing contact: only what proves it, never a resemblance. */
-export type ImportMatchReason = 'rpps' | 'name_address';
+/** Why an import row is an existing contact: never a mere resemblance. */
+export type ImportMatchReason = 'rpps' | 'name_place';
 export type LeadDuplicate = Infer<typeof leadDuplicateValidator>;
 export type DuplicateScan = Infer<typeof duplicateScanValidator>;

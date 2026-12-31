@@ -207,7 +207,7 @@ describe('advanced import', () => {
       matchId: known,
       matchLabel: 'Ada Lovelace (ada@example.com)',
     });
-    expect(verdicts[2]).toMatchObject({ matchId: twin, reasons: ['name_address'] });
+    expect(verdicts[2]).toMatchObject({ matchId: twin, reasons: ['name_place'] });
     expect(verdicts[3]?.error).toBe('unknown_lifecycle_stage');
     // Nothing was written.
     expect((await t.run((ctx) => ctx.db.get(known)))?.lastName).toBe('Lovelace');
@@ -282,7 +282,7 @@ describe('advanced import', () => {
     expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 1, duplicates: 0 });
   });
 
-  test('contacts: a resemblance is no duplicate, only the same name at the same address is', async () => {
+  test('contacts: a resemblance is no duplicate, only the same name in the same city or postal code is', async () => {
     const { t, as } = await setup();
     const twin = await as.mutation(api.features.leads.mutations.createLead, {
       firstName: 'Hélène',
@@ -297,19 +297,21 @@ describe('advanced import', () => {
       row({}),
       row({ lastName: 'Le Gof', address: ADDRESS }),
       row({ firstName: 'Yann', address: ADDRESS }),
-      row({ address: { ...ADDRESS, streetNumber: '14' } }),
-      row({ address: { ...ADDRESS, street: 'rue de Marseille' } }),
-      row({ address: { ...ADDRESS, line2: 'Bâtiment B' } }),
-      // Case, accents and punctuation aside, the same.
+      row({ address: { ...ADDRESS, postalCode: '13001', city: 'Marseille' } }),
+      row({ address: { ...ADDRESS, country: 'BE', postalCode: '1000' } }),
+      // The street is not compared; case, accents and punctuation aside, the name is the same.
+      row({ address: { ...ADDRESS, street: 'r. République', city: 'Lyon 3e' } }),
       row({
         firstName: 'HELENE',
         lastName: 'LE-GOFF',
-        address: { ...ADDRESS, street: 'Rue de la Republique', city: 'LYON' },
+        address: { ...ADDRESS, postalCode: '69001', city: 'LYON' },
       }),
     ]);
-    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 6, duplicates: 1 });
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 5, duplicates: 2 });
     const verdicts = (await rowsOf(t, jobId)).sort((a, b) => a.index - b.index);
-    expect(verdicts[6]).toMatchObject({ matchId: twin, reasons: ['name_address'] });
+    for (const verdict of verdicts.slice(5)) {
+      expect(verdict).toMatchObject({ matchId: twin, reasons: ['name_place'] });
+    }
   });
 
   test('contacts: the same RPPS is a duplicate whatever the name, two different ones never are', async () => {

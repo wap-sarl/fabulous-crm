@@ -196,7 +196,7 @@ describe('the rows of an import job, one outcome at a time', () => {
         error: null,
         matchId: twin,
         matchLabel: 'Bob Marley',
-        reasons: ['name_address'],
+        reasons: ['name_place'],
         decision: null,
       },
     ]);

@@ -467,9 +467,9 @@ workspaces.
   (`plan`/`apply` d'un même importeur par entité, `features/imports/entities`).
   Règles de rapprochement : lead par e-mail (fiche vivante d'abord, sinon
   ravivée), sinon doublon probable par n° RPPS identique (propriété de type
-  RPPS, quel que soit le nom), ou par nom et prénom exacts à la même adresse
-  postale complète (casse, accents et ponctuation ignorés), jamais par un nom
-  proche, un code postal ou un téléphone ; deux n° RPPS différents sont deux
+  RPPS, quel que soit le nom), ou par nom et prénom exacts dans la même ville ou
+  le même code postal, même pays (casse, accents et ponctuation ignorés, rue non
+  comparée), jamais par un nom proche ou un téléphone seuls ; deux n° RPPS différents sont deux
   personnes ; tranché par un choix par défaut ou ligne par ligne
   (mettre à jour, le fichier prime ; compléter, la fiche prime ; créer) ;
   entreprise par n° d'immatriculation, TVA, domaine puis nom exact ;
