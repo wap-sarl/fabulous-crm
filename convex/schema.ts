@@ -338,6 +338,9 @@ const tables = {
     // Duplicate detection candidates (lib/duplicates/detection.ts): same phone / name block.
     .index('by_dedupe_phone', ['dedupe.phone'])
     .index('by_dedupe_block', ['dedupe.block'])
+    // An import row's exact matches: same full name, same RPPS.
+    .index('by_dedupe_name', ['dedupe.name'])
+    .index('by_dedupe_rpps', ['dedupe.rpps'])
     // The nightly purge reads the trash oldest first (lib/retention/purge.ts).
     .index('by_deletedAt', ['deletedAt'])
     .searchIndex('by_searchText', { searchField: 'searchText' }),

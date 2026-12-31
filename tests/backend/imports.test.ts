@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, jest, test } from 'bun:test';
-import { api } from '../../convex/_generated/api';
+import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { IMPORT_BATCH_SIZE } from '../../convex/_lib/validators/imports';
 import { ConvexError } from 'convex/values';
@@ -20,6 +20,14 @@ beforeEach(() => {
 });
 // Running timers moves the date: it goes back, for the seeded sessions.
 const settle = (t: T, backTo = NOW) => runAll(t, backTo);
+
+const ADDRESS = {
+  country: 'FR',
+  streetNumber: '12',
+  street: 'rue de la République',
+  postalCode: '69003',
+  city: 'Lyon',
+};
 
 async function setup() {
   const t = createTestConvex();
@@ -150,6 +158,7 @@ describe('advanced import', () => {
       firstName: 'Bob',
       lastName: 'Marley',
       phone: '+33612345678',
+      address: ADDRESS,
     });
     const listId = await as.mutation(api.features.leadLists.mutations.createLeadList, {
       name: 'Import',
@@ -167,6 +176,7 @@ describe('advanced import', () => {
             lastName: 'Marley',
             email: 'bob2@example.com',
             phone: '0612345678',
+            address: ADDRESS,
           },
         },
         {
@@ -197,7 +207,7 @@ describe('advanced import', () => {
       matchId: known,
       matchLabel: 'Ada Lovelace (ada@example.com)',
     });
-    expect(verdicts[2]).toMatchObject({ matchId: twin, reasons: ['same_name'] });
+    expect(verdicts[2]).toMatchObject({ matchId: twin, reasons: ['name_address'] });
     expect(verdicts[3]?.error).toBe('unknown_lifecycle_stage');
     // Nothing was written.
     expect((await t.run((ctx) => ctx.db.get(known)))?.lastName).toBe('Lovelace');
@@ -240,6 +250,7 @@ describe('advanced import', () => {
       firstName: 'Bob',
       lastName: 'Marley',
       phone: '+33612345678',
+      address: ADDRESS,
     });
     const jobId = await upload(as, 'lead', [
       {
@@ -248,6 +259,7 @@ describe('advanced import', () => {
           lastName: 'Marley',
           email: 'bob2@example.com',
           phone: '0612345678',
+          address: ADDRESS,
         },
       },
     ]);
@@ -270,6 +282,95 @@ describe('advanced import', () => {
     expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 1, duplicates: 0 });
   });
 
+  test('contacts: a resemblance is no duplicate, only the same name at the same address is', async () => {
+    const { t, as } = await setup();
+    const twin = await as.mutation(api.features.leads.mutations.createLead, {
+      firstName: 'Hélène',
+      lastName: 'Le Goff',
+      email: 'helene@example.com',
+      address: ADDRESS,
+    });
+    const row = (data: Record<string, unknown>) => ({
+      data: { firstName: 'Hélène', lastName: 'Le Goff', email: 'h@example.com', ...data },
+    });
+    const jobId = await upload(as, 'lead', [
+      row({}),
+      row({ lastName: 'Le Gof', address: ADDRESS }),
+      row({ firstName: 'Yann', address: ADDRESS }),
+      row({ address: { ...ADDRESS, streetNumber: '14' } }),
+      row({ address: { ...ADDRESS, street: 'rue de Marseille' } }),
+      row({ address: { ...ADDRESS, line2: 'Bâtiment B' } }),
+      // Case, accents and punctuation aside, the same.
+      row({
+        firstName: 'HELENE',
+        lastName: 'LE-GOFF',
+        address: { ...ADDRESS, street: 'Rue de la Republique', city: 'LYON' },
+      }),
+    ]);
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 6, duplicates: 1 });
+    const verdicts = (await rowsOf(t, jobId)).sort((a, b) => a.index - b.index);
+    expect(verdicts[6]).toMatchObject({ matchId: twin, reasons: ['name_address'] });
+  });
+
+  test('contacts: the same RPPS is a duplicate whatever the name, two different ones never are', async () => {
+    const { t, as } = await setup();
+    const define = (type: 'rpps' | 'text') =>
+      as.mutation(api.features.properties.mutations.createDefinition, {
+        entityType: 'lead',
+        label: type,
+        type,
+        showInTable: false,
+      });
+    const rpps = await define('rpps');
+    const text = await define('text');
+    const doctor = await as.mutation(api.features.leads.mutations.createLead, {
+      firstName: 'Claire',
+      lastName: 'Fontaine',
+      email: 'claire@example.com',
+      address: ADDRESS,
+      customProperties: { [rpps]: '10001234567' },
+    });
+    // A contact from before the key existed is found once the migration has stamped it.
+    await t.run(async (ctx) => {
+      const lead = await ctx.db.get(doctor);
+      if (!lead?.dedupe) throw new Error('no keys');
+      const { rpps: stamped, ...before } = lead.dedupe;
+      expect(stamped).toBe('10001234567');
+      await ctx.db.patch(doctor, { dedupe: before });
+    });
+    await t.mutation(internal.migrations.addRppsKeys, {});
+    const jobId = await upload(as, 'lead', [
+      {
+        data: {
+          firstName: 'Claire',
+          lastName: 'Martin',
+          email: 'c.martin@example.com',
+          customProperties: { [rpps]: '1000 1234 567' },
+        },
+      },
+      {
+        data: {
+          firstName: 'Claire',
+          lastName: 'Fontaine',
+          email: 'other@example.com',
+          address: ADDRESS,
+          customProperties: { [rpps]: '10007654321' },
+        },
+      },
+      // The same digits in a property that is no RPPS prove nothing.
+      {
+        data: {
+          firstName: 'Paul',
+          lastName: 'Langevin',
+          customProperties: { [text]: '10001234567' },
+        },
+      },
+    ]);
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 2, duplicates: 1 });
+    const verdicts = (await rowsOf(t, jobId)).sort((a, b) => a.index - b.index);
+    expect(verdicts[0]).toMatchObject({ matchId: doctor, reasons: ['rpps'] });
+  });
+
   test('contacts: each row follows its own decision, the others the policy', async () => {
     const { t, as } = await setup();
     const names = ['Marley', 'Dylan', 'Seger'];
@@ -280,6 +381,7 @@ describe('advanced import', () => {
           firstName: 'Bob',
           lastName,
           phone: '+33612345678',
+          address: ADDRESS,
         }),
       );
     }
@@ -290,7 +392,13 @@ describe('advanced import', () => {
     });
     const jobId = await upload(as, 'lead', [
       ...names.map((lastName) => ({
-        data: { firstName: 'Bob', lastName, phone: '0700000000', comment: 'fichier' },
+        data: {
+          firstName: 'Bob',
+          lastName,
+          phone: '0700000000',
+          address: ADDRESS,
+          comment: 'fichier',
+        },
       })),
       {
         data: { firstName: 'A.', lastName: 'Byron', email: 'ada@example.com', comment: 'fichier' },
@@ -308,7 +416,11 @@ describe('advanced import', () => {
     const done = await launch(t, as, jobId, 'update');
     expect(done.counts).toEqual({ created: 1, updated: 3, duplicates: 0, errors: 0 });
     const get = (id: Id<'leads'>) => t.run((ctx) => ctx.db.get(id));
-    expect(await get(ids[0])).toMatchObject({ phone: '0700000000', comment: 'fichier' });
+    expect(await get(ids[0])).toMatchObject({
+      phone: '0700000000',
+      address: ADDRESS,
+      comment: 'fichier',
+    });
     expect(await get(ids[1])).toMatchObject({ phone: '+33612345678', comment: 'fichier' });
     const untouched = await get(ids[2]);
     expect(untouched?.phone).toBe('+33612345678');

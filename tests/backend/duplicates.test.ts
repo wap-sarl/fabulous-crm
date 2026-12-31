@@ -350,8 +350,8 @@ describe('merge', () => {
   });
 });
 
-describe('import duplicate check', () => {
-  test('previews non-email matches and lets a row update the matched lead', async () => {
+describe('import of a matched row', () => {
+  test('a row updates the lead it was matched with', async () => {
     const { t, as, lead } = await setup();
     const existing = await lead({ firstName: 'Marie', lastName: 'Curie', phone: '0612345678' });
     const byEmail = await lead({
@@ -359,17 +359,6 @@ describe('import duplicate check', () => {
       lastName: 'Langevin',
       email: 'paul@example.com',
     });
-
-    const matches = await as.query(api.features.duplicates.queries.findImportMatches, {
-      rows: [
-        { firstName: 'M.', lastName: 'Curie', phone: '+33 6 12 34 56 78' },
-        { firstName: 'Paul', lastName: 'Langevin', email: 'paul@example.com', phone: '0699999999' },
-        { firstName: 'Zoé', lastName: 'Lambert' },
-      ],
-    });
-    expect(matches).toEqual([
-      { index: 0, leadId: existing, leadName: 'Marie Curie', leadEmail: null, reasons: ['phone'] },
-    ]);
 
     const res = await as.mutation(api.features.leads.mutations.importLeads, {
       rows: [

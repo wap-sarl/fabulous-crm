@@ -466,8 +466,11 @@ workspaces.
   écrire, puis l'**import** qui applique exactement les mêmes règles
   (`plan`/`apply` d'un même importeur par entité, `features/imports/entities`).
   Règles de rapprochement : lead par e-mail (fiche vivante d'abord, sinon
-  ravivée), sinon doublon probable par nom + code postal ou nom proche, jamais
-  par le seul téléphone, tranché par un choix par défaut ou ligne par ligne
+  ravivée), sinon doublon probable par n° RPPS identique (propriété de type
+  RPPS, quel que soit le nom), ou par nom et prénom exacts à la même adresse
+  postale complète (casse, accents et ponctuation ignorés), jamais par un nom
+  proche, un code postal ou un téléphone ; deux n° RPPS différents sont deux
+  personnes ; tranché par un choix par défaut ou ligne par ligne
   (mettre à jour, le fichier prime ; compléter, la fiche prime ; créer) ;
   entreprise par n° d'immatriculation, TVA, domaine puis nom exact ;
   transaction par contact (e-mail) + titre, pipeline et étape par leur nom ;
@@ -1229,6 +1232,9 @@ Image multi-stage : build bun (tsc + vite) → `caddy:2-alpine` servant `dist/`
   version qui note les refus sur le contact (`optedOut`) : les désinscriptions
   passées, connues par les événements de consentement ou par les envois, y sont
   inscrites, sauf sur un canal auquel la personne consent aujourd'hui.
+- `bunx convex run migrations:stampRppsKeys --prod` une fois, à la première
+  version dont l'import rapproche les contacts par n° RPPS : jusque-là, un
+  contact antérieur n'est pas retrouvé par son RPPS tant qu'il n'est pas modifié.
 - Si les compteurs d'une campagne semblent faux :
   `bunx convex run features/campaigns/internal:recountCampaignStats '{"campaignId":"<id>"}' --prod`
   la recompte depuis ses envois, à tout moment et autant de fois que voulu.

@@ -1,7 +1,12 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { Doc, Id } from '../../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../../_generated/server';
-import type { DuplicateReason, LeadDedupe } from '../../_lib/validators/duplicates';
+import type {
+  DuplicateReason,
+  ImportMatchReason,
+  LeadDedupe,
+} from '../../_lib/validators/duplicates';
+import type { Address } from '../../_lib/validators/shared';
 import { isNotDeleted } from '../shared/db';
 import { deleteListMember, insertListMember } from '../leadLists/members';
 import { normalizeSearchText } from '../leads/search';
@@ -31,17 +36,44 @@ export function phoneKey(phone: string | undefined): string | undefined {
 
 const squash = (s: string) => normalizeSearchText(s).replace(/\s+/g, '');
 
-export function nameKey(firstName: string, lastName: string): string {
+function nameKey(firstName: string, lastName: string): string {
   return `${squash(lastName)}|${squash(firstName)}`;
 }
 
-export function postalKey(postalCode: string | undefined): string | undefined {
+function postalKey(postalCode: string | undefined): string | undefined {
   const key = (postalCode ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   return key || undefined;
 }
 
+/** The whole address, normalized: two are equal only when every part is. None without a street, a postal code and a city. */
+function addressKey(address: Address | undefined): string | undefined {
+  if (!address) return undefined;
+  const street = normalizeSearchText(`${address.streetNumber} ${address.street}`);
+  const postal = postalKey(address.postalCode);
+  const city = normalizeSearchText(address.city);
+  if (!normalizeSearchText(address.street) || !postal || !city) return undefined;
+  const country = address.country.trim().toUpperCase();
+  return [street, normalizeSearchText(address.line2 ?? ''), postal, city, country].join('|');
+}
+
+/** The digits of the first live `rpps` property filled in; a definition is only read for a value that has the shape of one. */
+export async function rppsKey(
+  ctx: Pick<QueryCtx, 'db'>,
+  customProperties: Doc<'leads'>['customProperties'],
+): Promise<string | undefined> {
+  for (const [id, value] of Object.entries(customProperties ?? {})) {
+    if (typeof value !== 'string') continue;
+    const digits = value.replace(/\D/g, '');
+    if (!/^1\d{10}$/.test(digits)) continue;
+    const defId = ctx.db.normalizeId('propertyDefinitions', id);
+    const def = defId && (await ctx.db.get(defId));
+    if (def && isNotDeleted(def) && def.type === 'rpps') return digits;
+  }
+  return undefined;
+}
+
 /** Blocking key: the first three letters of the normalized last name. */
-export function nameBlock(lastName: string): string | undefined {
+function nameBlock(lastName: string): string | undefined {
   const last = squash(lastName);
   return last.length >= 2 ? last.slice(0, 3) : undefined;
 }
@@ -49,6 +81,7 @@ export function nameBlock(lastName: string): string | undefined {
 /** An unset key is omitted, not `undefined`: Convex rejects `undefined` inside nested objects, and the leads trigger compares the object as stored. */
 export function dedupeKeys(
   lead: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'phone' | 'address'>,
+  rpps?: string,
 ): LeadDedupe {
   const keys: LeadDedupe = { name: nameKey(lead.firstName, lead.lastName) };
   const phone = phoneKey(lead.phone);
@@ -57,6 +90,7 @@ export function dedupeKeys(
   if (block) keys.block = block;
   const postal = postalKey(lead.address?.postalCode);
   if (postal) keys.postal = postal;
+  if (rpps) keys.rpps = rpps;
   return keys;
 }
 
@@ -146,6 +180,35 @@ export async function findDuplicateCandidates(
     );
   }
   return out;
+}
+
+/** The contact an import row is, whatever its email: the same RPPS, else exactly the same name at exactly the same address. A close name, a shared postal code or phone prove nothing, and two different RPPS are two people. */
+export async function findExactMatch(
+  ctx: QueryCtx | MutationCtx,
+  row: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'address' | 'customProperties'>,
+): Promise<{ lead: Doc<'leads'>; reasons: ImportMatchReason[] } | null> {
+  const rpps = await rppsKey(ctx, row.customProperties);
+  if (rpps) {
+    const rows = await ctx.db
+      .query('leads')
+      .withIndex('by_dedupe_rpps', (q) => q.eq('dedupe.rpps', rpps))
+      .take(CANDIDATE_LIMIT);
+    const lead = rows.find(isNotDeleted);
+    if (lead) return { lead, reasons: ['rpps'] };
+  }
+  const address = addressKey(row.address);
+  if (!address || !squash(row.firstName) || !squash(row.lastName)) return null;
+  const namesakes = await ctx.db
+    .query('leads')
+    .withIndex('by_dedupe_name', (q) => q.eq('dedupe.name', nameKey(row.firstName, row.lastName)))
+    .take(CANDIDATE_LIMIT);
+  for (const lead of namesakes) {
+    if (!isNotDeleted(lead) || addressKey(lead.address) !== address) continue;
+    const other = rpps && (await rppsKey(ctx, lead.customProperties));
+    if (other && other !== rpps) continue;
+    return { lead, reasons: ['name_address'] };
+  }
+  return null;
 }
 
 /** Rows re-pointed per table per call; a full batch reschedules itself. */

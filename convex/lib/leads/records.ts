@@ -5,7 +5,7 @@ import { type AuditActor, createAuditFields, logAudit } from '../audit/log';
 import { generateHexToken } from '../security/crypto';
 import { knownRefusals } from '../consent/address';
 import { dispatchWorkflowTrigger } from '../workflows/dispatch';
-import { dedupeKeys } from '../duplicates/detection';
+import { dedupeKeys, rppsKey } from '../duplicates/detection';
 import { insertLifecycleHistory } from './lifecycle';
 import { leadSearchText } from './search';
 import { type LeadSignalKind, stampLeadSignal } from './signals';
@@ -73,7 +73,7 @@ export async function createLeadRecord(
     ...fields,
     // What the trigger would add in a second write: with it here, the contact is written once.
     searchText: leadSearchText(fields, company?.name),
-    dedupe: dedupeKeys(fields),
+    dedupe: dedupeKeys(fields, await rppsKey(ctx, fields.customProperties)),
     // A form passes what the person actually ticked; every other creation presumes the consent.
     marketingConsent,
     ...(optedOut.length > 0 && { optedOut }),

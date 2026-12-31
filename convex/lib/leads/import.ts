@@ -4,21 +4,14 @@ import type { MutationCtx } from '../../_generated/server';
 import type { LeadImportRow } from '../../_lib/validators/imports';
 import { type LifecycleConfig, lifecycleStageIndex } from '../../_lib/validators/lifecycle';
 import type { PropertyValue } from '../../_lib/validators/properties';
-import type { DuplicateReason } from '../../_lib/validators/duplicates';
+import type { ImportMatchReason } from '../../_lib/validators/duplicates';
 import { dispatchWorkflowTrigger, loadActiveWorkflows } from '../workflows/dispatch';
 import { diffLeadFilterFields } from '../workflows/rules';
 import { computeChanges, logAudit, updateAuditFields } from '../audit/log';
 import { filterUndefined, isNotDeleted } from '../shared/db';
 import { requireValidAddress } from '../addresses/validation';
 import { resolveCompanyForLead } from '../companies/lookup';
-import {
-  compareIdentities,
-  findDuplicateCandidates,
-  identityOf,
-  nameBlock,
-  nameKey,
-  postalKey,
-} from '../duplicates/detection';
+import { findExactMatch } from '../duplicates/detection';
 import { insertListMember } from '../leadLists/members';
 import { insertLifecycleHistory, loadLifecycleConfig, planLifecycleTransition } from './lifecycle';
 import { createLeadRecord } from './records';
@@ -63,8 +56,8 @@ export type LeadImportPlan =
       lead: Doc<'leads'>;
       customProperties: Record<string, PropertyValue> | undefined;
     }
-  /** No email match, but a contact that looks like this row: the caller decides between update and create. */
-  | { kind: 'duplicate'; lead: Doc<'leads'>; reasons: DuplicateReason[] };
+  /** No email match, but a contact with the same RPPS, or the same name and address: the caller decides between update and create. */
+  | { kind: 'duplicate'; lead: Doc<'leads'>; reasons: ImportMatchReason[] };
 
 /** The contact a row updates: the live one on that email, else a deleted one to revive, as the API does. */
 export async function findLeadByEmail(
@@ -76,31 +69,6 @@ export async function findLeadByEmail(
     .withIndex('by_email', (q) => q.eq('email', email))
     .collect();
   return rows.find(isNotDeleted) ?? rows[0] ?? null;
-}
-
-/** The best contact sharing a name and a postal code or a close name with the row, none when the email is shared; the phone does not count, as colleagues share a line. */
-async function probableDuplicate(
-  ctx: MutationCtx,
-  row: LeadImportRow,
-  email: string | undefined,
-): Promise<{ lead: Doc<'leads'>; reasons: DuplicateReason[] } | null> {
-  const identity = {
-    name: nameKey(row.firstName, row.lastName),
-    block: nameBlock(row.lastName),
-    postal: postalKey(row.address?.postalCode),
-    email,
-  };
-  let best: { lead: Doc<'leads'>; reasons: DuplicateReason[] } | null = null;
-  let bestScore = 0;
-  for (const candidate of await findDuplicateCandidates(ctx, identity)) {
-    const { reasons, score } = compareIdentities(identity, identityOf(candidate));
-    if (reasons.includes('email')) return null;
-    if (score > bestScore) {
-      bestScore = score;
-      best = { lead: candidate, reasons };
-    }
-  }
-  return best;
 }
 
 export function leadLabel(lead: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'email'>): string {
@@ -133,7 +101,7 @@ export async function planLeadImport(
   const existing = matched ?? (email ? await findLeadByEmail(ctx, email) : null);
   if (existing) return { kind: 'update', lead: existing, customProperties };
   if (opts.detectDuplicates) {
-    const duplicate = await probableDuplicate(ctx, row, email);
+    const duplicate = await findExactMatch(ctx, { ...row, customProperties });
     if (duplicate) return { kind: 'duplicate', ...duplicate };
   }
   return { kind: 'create', customProperties };
