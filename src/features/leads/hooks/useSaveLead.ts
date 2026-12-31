@@ -1,8 +1,7 @@
 import { useCallback } from 'react';
 import type { FunctionArgs } from 'convex/server';
-import { toast } from '@crm/design-system';
 import type { api, Id } from '@crm/lib/backend';
-import { describeLeadError } from '../lib/errors';
+import { toastLeadError } from '../lib/errors';
 import { useLeadActions } from './useLeadActions';
 
 type LeadPatch = Omit<FunctionArgs<typeof api.features.leads.mutations.updateLead>, 'leadId'>;
@@ -16,7 +15,7 @@ export function useSaveLead(leadId: Id<'leads'>) {
         await updateLead({ leadId, ...patch });
         return true;
       } catch (e) {
-        toast.error(describeLeadError(e));
+        toastLeadError(e);
         return false;
       }
     },

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { api, slugOf } from '@crm/lib/backend';
-import type { PropertyEntityType, PropertyType, PropertyValidation } from '@crm/lib/backend';
+import type { PropertyEntityType, PropertyType } from '@crm/lib/backend';
 import {
   Button,
   Dialog,
@@ -22,34 +22,17 @@ import {
 } from '@crm/design-system';
 import { Lock, Plus, X } from 'lucide-react';
 import { CopyRow } from '@crm/features/forms/components/CopyRow';
-import { PROPERTY_TYPES, isOptionBased, rulesOf } from '../lib/customProperties';
+import { describeError } from '@crm/lib/errors';
+import { PROPERTY_TYPES, canBeUnique, isOptionBased, rulesOf } from '../lib/customProperties';
+import {
+  buildValidation,
+  type Draft,
+  type DraftValidation,
+  EMPTY_DRAFT,
+  finalizeOptions,
+  newUid,
+} from '../lib/definitionDraft';
 import type { PropertyDefinitionRow } from '../types';
-
-interface DraftOption {
-  uid: string;
-  value: string; // stable slug; '' for a not-yet-persisted new option
-  label: string;
-  locked?: boolean; // true for already-saved options: value must not change
-}
-
-const newUid = () => crypto.randomUUID();
-
-/** Validation rules held as strings for controlled inputs; parsed on submit. */
-interface DraftValidation {
-  min: string;
-  max: string;
-  minLength: string;
-  maxLength: string;
-  pattern: string;
-}
-
-interface Draft {
-  label: string;
-  type: PropertyType;
-  showInTable: boolean;
-  options: DraftOption[];
-  validation: DraftValidation;
-}
 
 /** Placeholder of each validation rule input (the registry says which rules a type has). */
 const RULE_PLACEHOLDER: Record<keyof DraftValidation, string> = {
@@ -59,61 +42,6 @@ const RULE_PLACEHOLDER: Record<keyof DraftValidation, string> = {
   maxLength: 'Longueur max.',
   pattern: 'Expression régulière (ex. ^[0-9]{5}$)',
 };
-
-const EMPTY_VALIDATION: DraftValidation = {
-  min: '',
-  max: '',
-  minLength: '',
-  maxLength: '',
-  pattern: '',
-};
-
-const EMPTY_DRAFT: Draft = {
-  label: '',
-  type: 'text',
-  showInTable: false,
-  options: [],
-  validation: EMPTY_VALIDATION,
-};
-
-/** Parse a numeric input; '' → undefined. */
-function num(s: string): number | undefined {
-  const t = s.trim();
-  if (t === '') return undefined;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : undefined;
-}
-
-/** Build the validation payload for the given type (registry rules), or undefined when none. */
-function buildValidation(type: PropertyType, dv: DraftValidation): PropertyValidation | undefined {
-  const obj: Record<string, number | string | undefined> = {};
-  for (const key of rulesOf(type)) {
-    obj[key] = key === 'pattern' ? dv.pattern.trim() || undefined : num(dv[key]);
-  }
-  const cleaned = Object.fromEntries(
-    Object.entries(obj).filter(([, v]) => v !== undefined),
-  ) as PropertyValidation;
-  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
-}
-
-/** Assign stable, unique slug values to options that don't have one yet. */
-function finalizeOptions(options: DraftOption[]): DraftOption[] {
-  const used = new Set<string>();
-  const result: DraftOption[] = [];
-  for (const opt of options) {
-    const label = opt.label.trim();
-    if (!label) continue;
-    let value = opt.value.trim() || slugOf(label) || 'option';
-    if (used.has(value)) {
-      let n = 2;
-      while (used.has(`${value}-${n}`)) n += 1;
-      value = `${value}-${n}`;
-    }
-    used.add(value);
-    result.push({ uid: opt.uid, value, label });
-  }
-  return result;
-}
 
 export function DefinitionDialog({
   open,
@@ -129,6 +57,7 @@ export function DefinitionDialog({
   const isEdit = !!definition;
   const createDefinition = useMutation(api.features.properties.mutations.createDefinition);
   const updateDefinition = useMutation(api.features.properties.mutations.updateDefinition);
+  const setDefinitionUnique = useMutation(api.features.properties.mutations.setDefinitionUnique);
 
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [submitting, setSubmitting] = useState(false);
@@ -141,6 +70,7 @@ export function DefinitionDialog({
         label: definition.label,
         type: definition.type,
         showInTable: definition.showInTable,
+        unique: definition.unique !== undefined,
         options: (definition.options ?? []).map((o) => ({
           uid: newUid(),
           value: o.value,
@@ -165,6 +95,8 @@ export function DefinitionDialog({
 
   const setValidationField = (key: keyof DraftValidation, value: string) =>
     setDraft((prev) => ({ ...prev, validation: { ...prev.validation, [key]: value } }));
+
+  const offersUnique = canBeUnique(entityType, draft.type) && !definition?.computed;
 
   const handleSubmit = async () => {
     const label = draft.label.trim();
@@ -192,6 +124,9 @@ export function DefinitionDialog({
           options,
           validation,
         });
+        if (offersUnique && draft.unique !== (definition.unique !== undefined)) {
+          await setDefinitionUnique({ definitionId: definition._id, unique: draft.unique });
+        }
         toast.success('Propriété mise à jour.');
       } else {
         await createDefinition({
@@ -201,12 +136,13 @@ export function DefinitionDialog({
           showInTable: draft.showInTable,
           options,
           validation,
+          unique: offersUnique && draft.unique,
         });
         toast.success('Propriété créée.');
       }
       onOpenChange(false);
-    } catch {
-      toast.error('Une erreur est survenue.');
+    } catch (e) {
+      toast.error(describeError(e, 'Une erreur est survenue.'));
     } finally {
       setSubmitting(false);
     }
@@ -376,6 +312,22 @@ export function DefinitionDialog({
               />
               Afficher comme colonne dans la liste
             </label>
+          )}
+
+          {offersUnique && (
+            <div className="space-y-1">
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={draft.unique}
+                  onCheckedChange={(c) => setField('unique', c === true)}
+                />
+                Identifiant unique
+              </label>
+              <p className="text-xs text-faint">
+                Deux leads ne peuvent pas avoir la même valeur, et un import met à jour le lead qui
+                l’a déjà. Les leads existants sont vérifiés à l’activation.
+              </p>
+            </div>
           )}
         </div>
 

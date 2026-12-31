@@ -466,10 +466,12 @@ workspaces.
   écrire, puis l'**import** qui applique exactement les mêmes règles
   (`plan`/`apply` d'un même importeur par entité, `features/imports/entities`).
   Règles de rapprochement : lead par e-mail (fiche vivante d'abord, sinon
-  ravivée), sinon doublon probable par n° RPPS identique (propriété de type
-  RPPS, quel que soit le nom), ou par nom et prénom exacts au même code
-  postal (même ville si l'un des deux manque), même pays (casse, accents et ponctuation ignorés, rue non
-  comparée), jamais par un nom proche ou un téléphone seuls ; deux n° RPPS différents sont deux
+  ravivée) ou par **identifiant unique** (propriété marquée comme telle, quel que
+  soit le nom ; un e-mail et un identifiant qui désignent deux contacts
+  différents mettent la ligne en erreur), sinon doublon probable par nom et
+  prénom exacts au même code postal (même ville si l'un des deux manque), même
+  pays (casse, accents et ponctuation ignorés, rue non comparée), jamais par un
+  nom proche ou un téléphone seuls ; deux identifiants différents sont deux
   personnes ; tranché par un choix par défaut ou ligne par ligne
   (mettre à jour, le fichier prime ; compléter, la fiche prime ; créer) ;
   entreprise par n° d'immatriculation, TVA, domaine puis nom exact ;
@@ -508,7 +510,19 @@ workspaces.
   dans `PROPERTY_TYPE_KEYS` et un descripteur dans chaque registre ; les
   `Record<PropertyType, …>` font échouer `typecheck` s'il en manque un, et
   `tests/backend/propertyTypes.test.ts` vérifie la cohérence. Les propriétés calculées (score, dernière activité…)
-  sont prévues via le drapeau `computed`.
+  sont prévues via le drapeau `computed`. Une propriété de lead de type texte,
+  nombre, e-mail ou RPPS peut être un **identifiant unique** (`unique`) : deux
+  leads vivants ne peuvent pas avoir la même valeur (casse et espaces autour
+  ignorés). Les valeurs sont tenues dans `leadUniqueValues` par le trigger des
+  leads, dans la transaction de l'écriture (`lib/properties/unique.ts`). À
+  l'activation, les leads existants sont vérifiés en arrière-plan ; ceux qui
+  partagent une valeur sont listés dans *Paramètres → Propriétés*, à fusionner
+  ou corriger, et l'identifiant s'active quand il n'en reste plus. Une saisie
+  déjà prise est refusée avec un lien vers la fiche ; un formulaire public est
+  toujours accepté, la valeur prise est laissée hors de la fiche et signalée par
+  une note ; un workflow ou un lien suivi ignore la mise à jour. Après un
+  `convex import` de `leads` (aucun trigger ne tourne), désactiver puis
+  réactiver l'identifiant.
 - **Statuts** : position du lead dans le parcours marketing → commercial
   (`lifecycleStage` : abonné → lead → MQL → SQL → opportunité → client →
   ambassadeur), configurable dans *Paramètres → Statuts* (statuts,
@@ -1150,7 +1164,7 @@ Codes HTTP : `400` (corps ou champ invalide ou absent, id malformé, référence
 inconnue — le `code` est le code d'erreur métier, ex. `field_required`, `invalid_owner`,
 `invalid_address`, `unknown_stage`), `401` (clé absente, malformée, inconnue,
 révoquée ou expirée — toujours le même corps), `403 missing_scope`,
-`404 not_found`, `409` (conflit d'état : `duplicate_email`,
+`404 not_found`, `409` (conflit d'état : `duplicate_email`, `unique_value_taken`,
 `company_domain_exists`, `lifecycle_regression_blocked`,
 `deal_transition_forbidden`…), `422 idempotency_key_reused`, `429 rate_limited`,
 `500 internal_error`.
@@ -1232,9 +1246,6 @@ Image multi-stage : build bun (tsc + vite) → `caddy:2-alpine` servant `dist/`
   version qui note les refus sur le contact (`optedOut`) : les désinscriptions
   passées, connues par les événements de consentement ou par les envois, y sont
   inscrites, sauf sur un canal auquel la personne consent aujourd'hui.
-- `bunx convex run migrations:stampRppsKeys --prod` une fois, à la première
-  version dont l'import rapproche les contacts par n° RPPS : jusque-là, un
-  contact antérieur n'est pas retrouvé par son RPPS tant qu'il n'est pas modifié.
 - Si les compteurs d'une campagne semblent faux :
   `bunx convex run features/campaigns/internal:recountCampaignStats '{"campaignId":"<id>"}' --prod`
   la recompte depuis ses envois, à tout moment et autant de fois que voulu.

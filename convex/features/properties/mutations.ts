@@ -19,6 +19,19 @@ import {
   type PropertyValidation,
 } from '../../_lib/validators/properties';
 import { PROPERTY_TYPES } from '../../_lib/validators/propertyTypes';
+import { internal } from '../../_generated/api';
+import type { PropertyDefinitionDoc } from '../../lib/properties/definitions';
+
+/** Whether the property can identify a contact: leads only, and a type whose values compare. */
+function requireUniqueCapable(
+  def: Pick<PropertyDefinitionDoc, 'entityType' | 'type' | 'computed'>,
+): void {
+  if (def.entityType !== 'lead' || def.computed || !PROPERTY_TYPES[def.type].uniqueKey) {
+    throw refusal('unique_not_supported', {
+      message: 'Cette propriété ne peut pas être un identifiant unique.',
+    });
+  }
+}
 
 function validateOptions(
   type: PropertyType,
@@ -74,11 +87,13 @@ export const createDefinition = settingsMutation({
     options: v.optional(v.array(propertyOptionValidator)),
     validation: v.optional(propertyValidationValidator),
     showInTable: v.boolean(),
+    unique: v.optional(v.boolean()),
   },
   returns: v.id('propertyDefinitions'),
   handler: async (ctx, args) => {
     const label = args.label.trim();
     if (!label) throw refusal('label_required');
+    if (args.unique) requireUniqueCapable(args);
     const options = validateOptions(args.type, args.options);
     const validation = validateValidation(args.type, args.validation);
 
@@ -94,6 +109,8 @@ export const createDefinition = settingsMutation({
       validation,
       showInTable: args.showInTable,
       order: maxOrder + 1,
+      // No contact has a value yet: nothing to check.
+      unique: args.unique ? { status: 'active', startedAt: Date.now() } : undefined,
       ...createAuditFields(ctx.userId),
     });
 
@@ -160,6 +177,53 @@ export const updateDefinition = settingsMutation({
   },
 });
 
+/** Turns the unique identifier on or off. On, the existing contacts are read first: the property is enforced once no two of them share a value. */
+export const setDefinitionUnique = settingsMutation({
+  args: { definitionId: v.id('propertyDefinitions'), unique: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { definitionId, unique }) => {
+    const def = await ctx.db.get(definitionId);
+    if (!def || !isNotDeleted(def)) throw refusal('definition_not_found');
+    if (unique === (def.unique !== undefined)) return null;
+    if (unique) {
+      requireUniqueCapable(def);
+      // The values of the last time are still being forgotten.
+      const left = await ctx.db
+        .query('leadUniqueValues')
+        .withIndex('by_value', (q) => q.eq('definitionId', definitionId))
+        .first();
+      if (left)
+        throw refusal('unique_cleanup_running', {
+          message: 'La désactivation précédente se termine. Réessayez dans un instant.',
+        });
+      const startedAt = Date.now();
+      await ctx.db.patch(definitionId, {
+        unique: { status: 'checking', startedAt },
+        ...updateAuditFields(ctx.userId),
+      });
+      await ctx.scheduler.runAfter(0, internal.features.properties.internal.indexUniqueValues, {
+        definitionId,
+        startedAt,
+        cursor: null,
+      });
+    } else {
+      await ctx.db.patch(definitionId, { unique: undefined, ...updateAuditFields(ctx.userId) });
+      await ctx.scheduler.runAfter(0, internal.features.properties.internal.clearUniqueValues, {
+        definitionId,
+      });
+    }
+    await logAudit({
+      ctx,
+      userId: ctx.userId,
+      entityType: 'propertyDefinition',
+      entityId: definitionId,
+      action: 'update',
+      metadata: { changes: { unique: { from: !unique, to: unique } } },
+    });
+    return null;
+  },
+});
+
 export const deleteDefinition = settingsMutation({
   args: { definitionId: v.id('propertyDefinitions') },
   returns: v.null(),
@@ -170,8 +234,14 @@ export const deleteDefinition = settingsMutation({
     // Stored values stay untouched and revive if the definition is restored: every consumer iterates active definitions only.
     await ctx.db.patch(args.definitionId, {
       deletedAt: Date.now(),
+      unique: undefined,
       ...updateAuditFields(ctx.userId),
     });
+    if (def.unique) {
+      await ctx.scheduler.runAfter(0, internal.features.properties.internal.clearUniqueValues, {
+        definitionId: args.definitionId,
+      });
+    }
 
     await logAudit({
       ctx,

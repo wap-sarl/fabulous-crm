@@ -45,6 +45,13 @@ export function toApiError(error: unknown): unknown {
   const known = refusalOf(error);
   if (!known) return error;
   const { code, reason } = known;
+  if (code === 'unique_value_taken') {
+    const { propertyId, existingId } = (error as ConvexError<Record<string, Value>>).data;
+    return apiError(409, code, `Another contact already has this value: ${reason}.`, {
+      propertyId,
+      existingId,
+    });
+  }
   return apiError(
     CONFLICT_CODES.has(code) ? 409 : 400,
     code,

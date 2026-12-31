@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, jest, test } from 'bun:test';
-import { api, internal } from '../../convex/_generated/api';
+import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { IMPORT_BATCH_SIZE } from '../../convex/_lib/validators/imports';
 import { ConvexError } from 'convex/values';
@@ -344,63 +344,55 @@ describe('advanced import', () => {
     expect(leads.filter((lead) => lead.address || 'place' in lead)).toHaveLength(1);
   });
 
-  test('contacts: the same RPPS is a duplicate whatever the name, two different ones never are', async () => {
+  test('contacts: a unique identifier is the contact whatever the name, and a contradiction is an error', async () => {
     const { t, as } = await setup();
-    const define = (type: 'rpps' | 'text') =>
-      as.mutation(api.features.properties.mutations.createDefinition, {
-        entityType: 'lead',
-        label: type,
-        type,
-        showInTable: false,
+    const rpps = await as.mutation(api.features.properties.mutations.createDefinition, {
+      entityType: 'lead',
+      label: 'RPPS',
+      type: 'rpps',
+      showInTable: false,
+      unique: true,
+    });
+    const create = (firstName: string, value: string) =>
+      as.mutation(api.features.leads.mutations.createLead, {
+        firstName,
+        lastName: 'Fontaine',
+        email: `${firstName.toLowerCase()}@example.com`,
+        address: ADDRESS,
+        customProperties: { [rpps]: value },
       });
-    const rpps = await define('rpps');
-    const text = await define('text');
-    const doctor = await as.mutation(api.features.leads.mutations.createLead, {
-      firstName: 'Claire',
-      lastName: 'Fontaine',
-      email: 'claire@example.com',
-      address: ADDRESS,
-      customProperties: { [rpps]: '10001234567' },
+    const claire = await create('Claire', '10001234567');
+    await create('Paul', '10002222222');
+    const gone = await create('Marc', '10003333333');
+    await as.mutation(api.features.leads.mutations.deleteLead, { leadId: gone });
+    await create('Zoé', '10003333333');
+    const row = (firstName: string, email: string, value?: string) => ({
+      data: {
+        firstName,
+        lastName: 'Fontaine',
+        email,
+        address: ADDRESS,
+        customProperties: value ? { [rpps]: value } : undefined,
+      },
     });
-    // A contact from before the key existed is found once the migration has stamped it.
-    await t.run(async (ctx) => {
-      const lead = await ctx.db.get(doctor);
-      if (!lead?.dedupe) throw new Error('no keys');
-      const { rpps: stamped, ...before } = lead.dedupe;
-      expect(stamped).toBe('10001234567');
-      await ctx.db.patch(doctor, { dedupe: before });
-    });
-    await t.mutation(internal.migrations.addRppsKeys, {});
     const jobId = await upload(as, 'lead', [
-      {
-        data: {
-          firstName: 'Claire',
-          lastName: 'Martin',
-          email: 'c.martin@example.com',
-          customProperties: { [rpps]: '1000 1234 567' },
-        },
-      },
-      {
-        data: {
-          firstName: 'Claire',
-          lastName: 'Fontaine',
-          email: 'other@example.com',
-          address: ADDRESS,
-          customProperties: { [rpps]: '10007654321' },
-        },
-      },
-      // The same digits in a property that is no RPPS prove nothing.
-      {
-        data: {
-          firstName: 'Paul',
-          lastName: 'Langevin',
-          customProperties: { [text]: '10001234567' },
-        },
-      },
+      row('C.', 'c.martin@example.com', '1000 1234 567'),
+      row('Paul', 'paul@example.com', '10001234567'),
+      // The same name in the same place, but another identifier: another person.
+      row('Claire', 'other@example.com', '10007654321'),
+      // Deleted, and somebody has its identifier by now.
+      row('Marc', 'marc@example.com'),
     ]);
-    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 2, duplicates: 1 });
-    const verdicts = (await rowsOf(t, jobId)).sort((a, b) => a.index - b.index);
-    expect(verdicts[0]).toMatchObject({ matchId: doctor, reasons: ['rpps'] });
+    const counts = { created: 1, updated: 1, duplicates: 0, errors: 2 };
+    expect((await simulate(t, as, jobId)).counts).toMatchObject(counts);
+    const done = await launch(t, as, jobId);
+    expect(done.status).toBe('done');
+    expect(done.counts).toMatchObject(counts);
+    expect((await rowsOf(t, jobId)).map((r) => r.error)).toEqual([
+      'identifier_conflict: RPPS',
+      'unique_value_taken: RPPS',
+    ]);
+    expect(await t.run((ctx) => ctx.db.get(claire))).toMatchObject({ firstName: 'C.' });
   });
 
   test('contacts: each row follows its own decision, the others the policy', async () => {

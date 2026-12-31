@@ -7,6 +7,13 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { PROPERTY_ENTITIES, PROPERTY_TYPE_LABEL } from '../lib/customProperties';
 import type { PropertyDefinitionRow } from '../types';
 import { DefinitionDialog } from './DefinitionDialog';
+import { UniqueClashesDialog } from './UniqueClashesDialog';
+
+const UNIQUE_STATUS_LABEL = {
+  checking: 'identifiant unique, vérification en cours…',
+  blocked: 'identifiant unique inactif, doublons à corriger',
+  active: 'identifiant unique',
+} as const;
 
 export function PropertiesManager({ entityType }: { entityType: PropertyEntityType }) {
   const definitions = useQuery(api.features.properties.queries.listDefinitions, { entityType });
@@ -34,6 +41,7 @@ export function PropertiesManager({ entityType }: { entityType: PropertyEntityTy
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<PropertyDefinitionRow | undefined>(undefined);
+  const [clashing, setClashing] = useState<Id<'propertyDefinitions'> | null>(null);
   const [deleting, setDeleting] = useState<PropertyDefinitionRow | null>(null);
 
   const openCreate = () => {
@@ -90,8 +98,14 @@ export function PropertiesManager({ entityType }: { entityType: PropertyEntityTy
                   {def.type === 'select' && def.options ? ` · ${def.options.length} option(s)` : ''}
                   {def.showInTable ? ' · colonne' : ''}
                   {def.computed ? ' · calculée' : ''}
+                  {def.unique ? ` · ${UNIQUE_STATUS_LABEL[def.unique.status]}` : ''}
                 </p>
               </div>
+              {def.unique?.status === 'blocked' && (
+                <Button variant="outline" size="sm" onClick={() => setClashing(def._id)}>
+                  Voir les doublons
+                </Button>
+              )}
               <button
                 type="button"
                 aria-label="Modifier"
@@ -118,6 +132,10 @@ export function PropertiesManager({ entityType }: { entityType: PropertyEntityTy
         onOpenChange={setDialogOpen}
         entityType={entityType}
         definition={editing}
+      />
+      <UniqueClashesDialog
+        definition={definitions.find((d) => d._id === clashing) ?? null}
+        onClose={() => setClashing(null)}
       />
       <ConfirmDialog
         open={deleting !== null}

@@ -253,6 +253,54 @@ describe('capture forms', () => {
     expect(updates[0].metadata).toMatchObject({ changes: { comment: { new: 'Rappelez-moi' } } });
   });
 
+  test('an identifier another contact has is kept in the submission, noted for the team and hidden from the visitor', async () => {
+    const { t, as } = await setup();
+    const rpps = await as.mutation(api.features.properties.mutations.createDefinition, {
+      entityType: 'lead',
+      label: 'RPPS',
+      type: 'rpps',
+      showInTable: false,
+      unique: true,
+    });
+    await as.mutation(api.features.leads.mutations.createLead, {
+      firstName: 'Ada',
+      lastName: 'Fontaine',
+      email: 'ada@example.com',
+      customProperties: { [rpps]: '10001234567' },
+    });
+    const formId = await createAcceptanceForm(as, {
+      fields: [
+        std('firstName', 'Prénom', true),
+        std('email', 'E-mail', true),
+        { target: { kind: 'custom', propertyDefId: rpps }, label: 'RPPS', required: false },
+      ],
+    });
+    const answers: unknown[] = [];
+    for (const [email, value] of [
+      ['free@example.com', '10007654321'],
+      ['taken@example.com', '10001234567'],
+    ]) {
+      const res = await submit(t, formId, { prenom: 'Bob', 'e-mail': email, rpps: value });
+      const { visitorToken, ...answer } = (await res.json()) as Record<string, unknown>;
+      expect(visitorToken).toBeString();
+      answers.push([res.status, answer]);
+    }
+    expect(answers[1]).toEqual(answers[0]);
+    const leads = await liveLeads(t);
+    const by = (email: string) => leads.find((l) => l.email === email);
+    expect(by('free@example.com')?.customProperties).toEqual({ [rpps]: '10007654321' });
+    expect(by('taken@example.com')?.customProperties?.[rpps]).toBeUndefined();
+    const { notes, submissions } = await t.run(async (ctx) => ({
+      notes: await ctx.db.query('leadNotes').collect(),
+      submissions: await ctx.db.query('formSubmissions').collect(),
+    }));
+    expect(notes).toHaveLength(1);
+    expect(notes[0].leadId).toBe(by('taken@example.com')!._id);
+    expect(notes[0].content).toContain('RPPS');
+    expect(submissions).toHaveLength(2);
+    expect(submissions[1].values).toMatchObject({ rpps: '10001234567' });
+  });
+
   test('a deleted contact is a stranger, and a token with another address names nobody', async () => {
     const { t, as } = await setup();
     const formId = await createAcceptanceForm(as);

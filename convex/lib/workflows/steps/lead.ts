@@ -25,7 +25,9 @@ export async function updatePropertyStep(
 ): Promise<void> {
   const patch = await buildLeadTargetPatch(ctx, lead, node.target, node.value);
   if (!patch) {
-    await logStep(ctx, run, node, 'skipped', { detail: 'cible invalide ou supprimée' });
+    await logStep(ctx, run, node, 'skipped', {
+      detail: 'cible invalide ou supprimée, ou identifiant déjà pris',
+    });
   } else {
     const changedFields = diffLeadFilterFields(lead, patch).length
       ? [targetAsFilterField(node.target)]

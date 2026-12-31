@@ -20,7 +20,10 @@ import {
   campaignEventValidator,
   leadNoteValidator,
 } from './_lib/validators/crm';
-import { propertyDefinitionValidator } from './_lib/validators/properties';
+import {
+  leadUniqueValueValidator,
+  propertyDefinitionValidator,
+} from './_lib/validators/properties';
 import { leadListValidator, leadListMemberValidator } from './_lib/validators/leadLists';
 import {
   formSubmissionValidator,
@@ -338,9 +341,8 @@ const tables = {
     // Duplicate detection candidates (lib/duplicates/detection.ts): same phone / name block.
     .index('by_dedupe_phone', ['dedupe.phone'])
     .index('by_dedupe_block', ['dedupe.block'])
-    // An import row's exact matches: same full name, same RPPS.
+    // An import row's namesakes.
     .index('by_dedupe_name', ['dedupe.name'])
-    .index('by_dedupe_rpps', ['dedupe.rpps'])
     // The nightly purge reads the trash oldest first (lib/retention/purge.ts).
     .index('by_deletedAt', ['deletedAt'])
     .searchIndex('by_searchText', { searchField: 'searchText' }),
@@ -403,6 +405,12 @@ const tables = {
   propertyDefinitions: defineTable(propertyDefinitionValidator).index('by_entityType', [
     'entityType',
   ]),
+
+  // The values of the properties marked unique, one row per contact (lib/properties/unique.ts).
+  leadUniqueValues: defineTable(leadUniqueValueValidator)
+    .index('by_value', ['definitionId', 'value'])
+    .index('by_clash', ['definitionId', 'clash', 'value'])
+    .index('by_lead', ['leadId', 'definitionId']),
 
   // Named lead groupings (typically CSV imports). Few rows, read in full.
   leadLists: defineTable(leadListValidator).index('by_kind', ['kind']),

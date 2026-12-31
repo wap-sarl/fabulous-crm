@@ -11,6 +11,7 @@ import { isNotDeleted } from '../shared/db';
 import { deleteListMember, insertListMember } from '../leadLists/members';
 import { normalizeSearchText } from '../leads/search';
 import { profilingExcluded } from '../leads/signals';
+import { activeKeys } from '../properties/unique';
 
 const NAME_MAX_DISTANCE = 2;
 const NAME_MIN_LENGTH = 6;
@@ -56,22 +57,6 @@ function samePlace(a: Place | undefined, b: Place | undefined): boolean {
   return !!city && city === normalizeSearchText(b.city);
 }
 
-/** The digits of the first live `rpps` property filled in; a definition is only read for a value that has the shape of one. */
-export async function rppsKey(
-  ctx: Pick<QueryCtx, 'db'>,
-  customProperties: Doc<'leads'>['customProperties'],
-): Promise<string | undefined> {
-  for (const [id, value] of Object.entries(customProperties ?? {})) {
-    if (typeof value !== 'string') continue;
-    const digits = value.replace(/\D/g, '');
-    if (!/^1\d{10}$/.test(digits)) continue;
-    const defId = ctx.db.normalizeId('propertyDefinitions', id);
-    const def = defId && (await ctx.db.get(defId));
-    if (def && isNotDeleted(def) && def.type === 'rpps') return digits;
-  }
-  return undefined;
-}
-
 /** Blocking key: the first three letters of the normalized last name. */
 function nameBlock(lastName: string): string | undefined {
   const last = squash(lastName);
@@ -81,7 +66,6 @@ function nameBlock(lastName: string): string | undefined {
 /** An unset key is omitted, not `undefined`: Convex rejects `undefined` inside nested objects, and the leads trigger compares the object as stored. */
 export function dedupeKeys(
   lead: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'phone' | 'address'>,
-  rpps?: string,
 ): LeadDedupe {
   const keys: LeadDedupe = { name: nameKey(lead.firstName, lead.lastName) };
   const phone = phoneKey(lead.phone);
@@ -90,7 +74,6 @@ export function dedupeKeys(
   if (block) keys.block = block;
   const postal = postalKey(lead.address?.postalCode);
   if (postal) keys.postal = postal;
-  if (rpps) keys.rpps = rpps;
   return keys;
 }
 
@@ -182,29 +165,21 @@ export async function findDuplicateCandidates(
   return out;
 }
 
-/** The contact an import row is, whatever its email: the same RPPS, else exactly the same name in the same postal code (the same city when one is missing). A close name or a shared phone prove nothing, and two different RPPS are two people. */
-export async function findExactMatch(
+/** The live contact an import row probably is: exactly the same name in the same postal code (the same city when one is missing). A close name or a shared phone prove nothing, and two different identifiers are two people. */
+export async function findNamesake(
   ctx: QueryCtx | MutationCtx,
   row: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'customProperties'> & { place?: Place },
 ): Promise<{ lead: Doc<'leads'>; reasons: ImportMatchReason[] } | null> {
-  const rpps = await rppsKey(ctx, row.customProperties);
-  if (rpps) {
-    const rows = await ctx.db
-      .query('leads')
-      .withIndex('by_dedupe_rpps', (q) => q.eq('dedupe.rpps', rpps))
-      .take(CANDIDATE_LIMIT);
-    const lead = rows.find(isNotDeleted);
-    if (lead) return { lead, reasons: ['rpps'] };
-  }
   if (!row.place || !squash(row.firstName) || !squash(row.lastName)) return null;
   const namesakes = await ctx.db
     .query('leads')
     .withIndex('by_dedupe_name', (q) => q.eq('dedupe.name', nameKey(row.firstName, row.lastName)))
     .take(CANDIDATE_LIMIT);
+  const own = new Map((await activeKeys(ctx, row.customProperties)).map((k) => [k.def._id, k.key]));
   for (const lead of namesakes) {
     if (!isNotDeleted(lead) || !samePlace(lead.address, row.place)) continue;
-    const other = rpps && (await rppsKey(ctx, lead.customProperties));
-    if (other && other !== rpps) continue;
+    const theirs = own.size > 0 ? await activeKeys(ctx, lead.customProperties) : [];
+    if (theirs.some(({ def, key }) => own.has(def._id) && own.get(def._id) !== key)) continue;
     return { lead, reasons: ['name_place'] };
   }
   return null;

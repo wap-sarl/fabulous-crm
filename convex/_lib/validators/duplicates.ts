@@ -9,7 +9,7 @@ export const leadDedupeValidator = v.object({
   block: v.optional(v.string()),
   // Postal code, uppercase alphanumerics.
   postal: v.optional(v.string()),
-  // The 11 digits of the first `rpps` property filled in.
+  // Written by v0.16.0 only, and gone at the contact's next write: a unique property does this now.
   rpps: v.optional(v.string()),
 });
 
@@ -45,7 +45,7 @@ export const duplicateScanValidator = v.object({
 
 export type LeadDedupe = Infer<typeof leadDedupeValidator>;
 export type DuplicateReason = Infer<typeof duplicateReasonValidator>;
-/** Why an import row is an existing contact: never a mere resemblance. */
-export type ImportMatchReason = 'rpps' | 'name_place';
+/** Why an import row may be an existing contact, when neither its e-mail nor an identifier says so. */
+export type ImportMatchReason = 'name_place';
 export type LeadDuplicate = Infer<typeof leadDuplicateValidator>;
 export type DuplicateScan = Infer<typeof duplicateScanValidator>;

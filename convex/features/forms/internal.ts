@@ -8,7 +8,11 @@ import { internalQuery, type MutationCtx } from '../../_generated/server';
 // Trigger-wrapped constructor: lead writes must run the lead triggers (functions.ts).
 import { internalMutation } from '../../_lib/functions';
 import { MAX_FILL_MS, MIN_FILL_MS } from '../../_lib/validators/forms';
-import { propertyValueValidator, type PropertyValue } from '../../_lib/validators/properties';
+import {
+  formatPropertyParamValue,
+  propertyValueValidator,
+  type PropertyValue,
+} from '../../_lib/validators/properties';
 import { computeChanges, logAudit } from '../../lib/audit/log';
 import { emitEvent } from '../../lib/notifications/emit';
 import {
@@ -33,8 +37,10 @@ import { pageOfSubmission } from '../../lib/landingPages/pages';
 import { countForPage } from '../../lib/landingPages/stats';
 import { normalizeEmail } from '../../lib/leads/import';
 import { createLeadRecord } from '../../lib/leads/records';
+import { insertSystemNote } from '../../lib/leads/notes';
 import { stampLeadSignal } from '../../lib/leads/signals';
 import { loadLifecycleConfig } from '../../lib/leads/lifecycle';
+import { heldValues } from '../../lib/properties/unique';
 import { loadPropertyDefsById } from '../../lib/properties/definitions';
 import { dispatchWorkflowTrigger, loadActiveWorkflows } from '../../lib/workflows/dispatch';
 
@@ -181,12 +187,16 @@ export const submitForm = internalMutation({
       (!email || !visitorLead.email || visitorLead.email === email);
     const existing = emailMatch ?? (visitorUsable ? visitorLead : null);
     const companyId = await companyOfSubmission(ctx, email);
+    // An identifier another contact holds is kept in the submission and left off the contact; the visitor is told nothing, or anyone could test who is known here.
+    const held = await heldValues(ctx, custom, existing?._id);
+    const writable = { ...custom };
+    for (const { def } of held) delete writable[def._id];
 
     const now = Date.now();
     let leadId: Id<'leads'>;
     if (existing) {
       leadId = existing._id;
-      const updates = fillableUpdates(existing, standard, custom, companyId);
+      const updates = fillableUpdates(existing, standard, writable, companyId);
       const changes = computeChanges(existing, updates);
       if (changes) {
         await ctx.db.patch(existing._id, { ...updates, updatedAt: now });
@@ -227,7 +237,7 @@ export const submitForm = internalMutation({
           ownerIds: [],
           companyId,
           lifecycleStage: lifecycle.defaultStage,
-          customProperties: Object.keys(custom).length > 0 ? custom : undefined,
+          customProperties: Object.keys(writable).length > 0 ? writable : undefined,
         },
         { workflows, signal: { kind: 'form_submission', at: now } },
       );
@@ -236,6 +246,17 @@ export const submitForm = internalMutation({
       if (created) {
         await recordInitialConsent(ctx, created, { source: 'form', ipHash: args.ipHash, at: now });
       }
+    }
+
+    for (const { def } of held) {
+      // A form never replaces a value the contact has: nothing was left off.
+      if (existing?.customProperties?.[def._id] !== undefined) continue;
+      await insertSystemNote(
+        ctx,
+        leadId,
+        `Formulaire « ${form.name} » : la valeur saisie pour « ${def.label} » (${formatPropertyParamValue(def, custom[def._id])}) est déjà celle d’un autre contact. Elle n’a pas été enregistrée ; il s’agit peut-être de la même personne.`,
+        now,
+      );
     }
 
     // Only the accepted values are logged, keyed like the public definition.

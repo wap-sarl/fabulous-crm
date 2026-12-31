@@ -31,7 +31,7 @@ import { CountryAddressInput } from '../../../lib/countryInputs';
 import { validatePropertyValue } from '../../properties/lib/customProperties';
 import { CustomPropertyFields } from '../../properties/components/CustomPropertyFields';
 import type { LeadRow } from '../types';
-import { describeLeadError } from '../lib/errors';
+import { toastLeadError } from '../lib/errors';
 import {
   addressError,
   addressPayload,
@@ -147,8 +147,6 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
     onOpenChange(false);
   };
 
-  const reportError = (e: unknown) => toast.error(describeLeadError(e));
-
   const handleSubmit = async () => {
     const payload = buildPayload();
     if (!payload) return;
@@ -166,7 +164,7 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
       }
       await save(payload, form.companyId || null);
     } catch (e) {
-      reportError(e);
+      toastLeadError(e);
     } finally {
       setSubmitting(false);
     }
@@ -186,7 +184,7 @@ export function LeadFormDialog({ open, onOpenChange, lead }: LeadFormDialogProps
     try {
       await save(payload, attach ? match._id : null);
     } catch (e) {
-      reportError(e);
+      toastLeadError(e);
     } finally {
       setSubmitting(false);
     }

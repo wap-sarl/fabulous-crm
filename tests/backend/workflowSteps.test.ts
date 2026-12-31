@@ -368,7 +368,10 @@ describe('a step of a workflow: the property of a contact', () => {
   test('a value the target cannot take skips the step and the run goes on', async () => {
     const w = await setup();
     const { steps, run, leadId, jobs, runId } = await runNode(w, [comment(12)]);
-    expect(steps[0]).toMatchObject({ status: 'skipped', detail: 'cible invalide ou supprimée' });
+    expect(steps[0]).toMatchObject({
+      status: 'skipped',
+      detail: 'cible invalide ou supprimée, ou identifiant déjà pris',
+    });
     expect((await w.t.run((ctx) => ctx.db.get(leadId)))?.comment).toBeUndefined();
     expect(run.currentNodeId).toBe('n2');
     expect(jobs).toEqual([NEXT(runId, 'n2')]);

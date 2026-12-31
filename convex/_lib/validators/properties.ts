@@ -45,6 +45,21 @@ export const propertyValidationValidator = v.object({
   pattern: v.optional(v.string()),
 });
 
+/** A unique identifier: `checking` while the existing contacts are read, `blocked` while some share a value, `active` once no two contacts can. */
+const propertyUniqueValidator = v.object({
+  status: v.union(v.literal('checking'), v.literal('blocked'), v.literal('active')),
+  startedAt: v.number(),
+});
+
+/** A contact's value of a unique property, as it is compared. */
+export const leadUniqueValueValidator = v.object({
+  definitionId: v.id('propertyDefinitions'),
+  value: v.string(),
+  leadId: v.id('leads'),
+  // Another contact has the same value.
+  clash: v.boolean(),
+});
+
 export const propertyDefinitionValidator = v.object({
   ...logsValidator.fields,
   ...softDeleteValidator.fields,
@@ -61,6 +76,8 @@ export const propertyDefinitionValidator = v.object({
   order: v.optional(v.number()),
   // Read-only, engine-maintained value (see above).
   computed: v.optional(v.literal(true)),
+  // Leads only: no two live contacts share a value.
+  unique: v.optional(propertyUniqueValidator),
 });
 
 export type PropertyEntityType = Infer<typeof propertyEntityTypeValidator>;

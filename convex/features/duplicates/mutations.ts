@@ -173,6 +173,8 @@ export const mergeLeads = employeeMutation({
       : mergedViewMarks(survivor, absorbed);
 
     const changes = computeChanges(survivor, updates);
+    // First, so that the contact kept may take over an identifier of this one.
+    await ctx.db.patch(absorbed._id, { deletedAt: Date.now(), ...updateAuditFields(ctx.userId) });
     await ctx.db.patch(survivor._id, {
       ...updates,
       ...viewMarks,
@@ -188,7 +190,6 @@ export const mergeLeads = employeeMutation({
     }
     await deletePairsOf(ctx, absorbed._id);
 
-    await ctx.db.patch(absorbed._id, { deletedAt: Date.now(), ...updateAuditFields(ctx.userId) });
     await logAudit({
       ctx,
       userId: ctx.userId,
