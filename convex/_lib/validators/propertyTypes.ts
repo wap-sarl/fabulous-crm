@@ -28,6 +28,8 @@ export interface PropertyTypeDescriptor {
   validate: (value: PropertyValue, rules: PropertyValidation) => string | null;
   /** Merge-param rendering ({{ params.custom_<id> }}) of a non-empty value. */
   formatParam: (value: PropertyValue, def: { options?: PropertyOption[] }) => string;
+  /** The types that can identify a contact: the form a value is compared in, undefined for an empty one. */
+  uniqueKey?: (value: PropertyValue) => string | undefined;
 }
 
 // Pragmatic, widely-compatible email check (mirrors the frontend zEmailSchema intent).
@@ -45,6 +47,10 @@ const optionValue = (value: unknown, def: { options?: PropertyOption[] }): strin
 
 const asString = (value: PropertyValue): string =>
   Array.isArray(value) ? value.join(', ') : String(value);
+
+/** Case and the spaces around do not tell two identifiers apart. */
+const textKey = (value: PropertyValue): string | undefined =>
+  asString(value).trim().toLowerCase() || undefined;
 
 const textRules = (value: PropertyValue, rules: PropertyValidation): string | null => {
   if (typeof value !== 'string') return 'Valeur invalide.';
@@ -69,6 +75,7 @@ export const PROPERTY_TYPES: Record<PropertyTypeKey, PropertyTypeDescriptor> = {
     sanitize: nonEmptyString,
     validate: textRules,
     formatParam: asString,
+    uniqueKey: textKey,
   },
   number: {
     rules: ['min', 'max'],
@@ -83,6 +90,7 @@ export const PROPERTY_TYPES: Record<PropertyTypeKey, PropertyTypeDescriptor> = {
       return null;
     },
     formatParam: asString,
+    uniqueKey: asString,
   },
   email: {
     rules: [],
@@ -90,6 +98,7 @@ export const PROPERTY_TYPES: Record<PropertyTypeKey, PropertyTypeDescriptor> = {
     sanitize: nonEmptyString,
     validate: (value) => (!follows(emailSchema, value) ? 'Adresse e-mail invalide.' : null),
     formatParam: asString,
+    uniqueKey: textKey,
   },
   select: {
     rules: [],
@@ -150,5 +159,6 @@ export const PROPERTY_TYPES: Record<PropertyTypeKey, PropertyTypeDescriptor> = {
         : null;
     },
     formatParam: asString,
+    uniqueKey: (value) => asString(value).replace(/\D/g, '') || undefined,
   },
 };

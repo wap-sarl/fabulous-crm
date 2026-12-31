@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useAuthQuery } from '@crm/widgets';
 import { api } from '@crm/lib/backend';
-import type { Doc, Id, PropertyValue } from '@crm/lib/backend';
+import type { Doc, DuplicateReason, Id, PropertyValue } from '@crm/lib/backend';
 import {
   Button,
   Dialog,
@@ -39,28 +39,41 @@ interface FieldRow {
 }
 
 interface MergeLeadsDialogProps {
-  pairId: Id<'leadDuplicates'> | null;
+  /** A pair found by a scan, or any two leads. */
+  target: Id<'leadDuplicates'> | [Id<'leads'>, Id<'leads'>] | null;
   onClose: () => void;
   onMerged?: (survivorId: Id<'leads'>) => void;
 }
 
-/** Side-by-side comparison of a duplicate pair: choose the surviving lead and, field by field, the value to keep. */
-export function MergeLeadsDialog({ pairId, onClose, onMerged }: MergeLeadsDialogProps) {
-  const data = useAuthQuery(
+/** Side-by-side comparison of two leads: choose the surviving lead and, field by field, the value to keep. */
+export function MergeLeadsDialog({ target, onClose, onMerged }: MergeLeadsDialogProps) {
+  const leads = Array.isArray(target) ? target : null;
+  const pair = useAuthQuery(
     api.features.duplicates.queries.getDuplicatePair,
-    pairId ? { pairId } : 'skip',
+    target && !Array.isArray(target) ? { pairId: target } : 'skip',
   );
+  const two = useAuthQuery(
+    api.features.duplicates.queries.getLeadsToMerge,
+    leads ? { leadAId: leads[0], leadBId: leads[1] } : 'skip',
+  );
+  const data = leads ? two : pair;
   return (
-    <Dialog open={pairId !== null} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-3xl">
         {data === undefined ? (
           <div className="flex justify-center py-10">
             <Spinner size="lg" />
           </div>
         ) : data === null ? (
-          <p className="py-6 text-sm text-faint">Cette paire n’existe plus.</p>
+          <p className="py-6 text-sm text-faint">Un des deux leads n’existe plus.</p>
         ) : (
-          <MergeBody key={data.pair._id} data={data} onClose={onClose} onMerged={onMerged} />
+          <MergeBody
+            key={`${data.a.lead._id}-${data.b.lead._id}`}
+            data={data}
+            reasons={pair && !leads ? pair.pair.reasons : []}
+            onClose={onClose}
+            onMerged={onMerged}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -69,12 +82,12 @@ export function MergeLeadsDialog({ pairId, onClose, onMerged }: MergeLeadsDialog
 
 function MergeBody({
   data,
+  reasons,
   onClose,
   onMerged,
 }: {
-  data: NonNullable<
-    ReturnType<typeof useAuthQuery<typeof api.features.duplicates.queries.getDuplicatePair>>
-  >;
+  data: { a: Enriched; b: Enriched };
+  reasons: DuplicateReason[];
   onClose: () => void;
   onMerged?: (survivorId: Id<'leads'>) => void;
 }) {
@@ -199,7 +212,7 @@ function MergeBody({
         <DialogTitle>Fusionner deux leads</DialogTitle>
         <DialogDescription>
           <span className="flex flex-wrap gap-1.5">
-            {data.pair.reasons.map((r) => (
+            {reasons.map((r) => (
               <StatusBadge key={r} tone={DUPLICATE_REASON_TONE[r]} withDot={false}>
                 {DUPLICATE_REASON_LABEL[r]}
               </StatusBadge>

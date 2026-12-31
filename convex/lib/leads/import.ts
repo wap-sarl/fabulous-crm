@@ -11,11 +11,12 @@ import { computeChanges, logAudit, updateAuditFields } from '../audit/log';
 import { filterUndefined, isNotDeleted } from '../shared/db';
 import { requireValidAddress } from '../addresses/validation';
 import { resolveCompanyForLead } from '../companies/lookup';
-import { findExactMatch } from '../duplicates/detection';
+import { findNamesake } from '../duplicates/detection';
 import { insertListMember } from '../leadLists/members';
 import { insertLifecycleHistory, loadLifecycleConfig, planLifecycleTransition } from './lifecycle';
 import { createLeadRecord } from './records';
 import { cleanOwnerIds } from '../users/owners';
+import { heldValues } from '../properties/unique';
 import {
   loadPropertyDefsById,
   type PropertyDefinitionDoc,
@@ -56,7 +57,7 @@ export type LeadImportPlan =
       lead: Doc<'leads'>;
       customProperties: Record<string, PropertyValue> | undefined;
     }
-  /** No email match, but a contact with the same RPPS, or the same name in the same place: the caller decides between update and create. */
+  /** No email nor identifier match, but a contact of the same name in the same place: the caller decides between update and create. */
   | { kind: 'duplicate'; lead: Doc<'leads'>; reasons: ImportMatchReason[] };
 
 /** The contact a row updates: the live one on that email, else a deleted one to revive, as the API does. */
@@ -74,6 +75,33 @@ export async function findLeadByEmail(
 export function leadLabel(lead: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'email'>): string {
   const name = `${lead.firstName} ${lead.lastName}`.trim();
   return lead.email ? `${name} (${lead.email})` : name;
+}
+
+/** The contact a row updates: the one matched already or by email, else the one that holds its identifiers. When they are not one and the same, the row is refused rather than guessed. */
+async function leadOfRow(
+  ctx: MutationCtx,
+  matched: Doc<'leads'> | null,
+  customProperties: Record<string, PropertyValue> | undefined,
+): Promise<Doc<'leads'> | null> {
+  const held = await heldValues(ctx, customProperties);
+  const live = matched && isNotDeleted(matched) ? matched : null;
+  const id = live?._id ?? held[0]?.leadId;
+  const other = held.find(({ leadId }) => leadId !== id);
+  if (other) throw refusal('identifier_conflict', { reason: other.def.label });
+  if (live) return live;
+  if (id) {
+    const holder = await ctx.db.get(id);
+    // A contact the caller may not see.
+    if (!holder) throw refusal('unique_value_taken', { reason: held[0].def.label });
+    return holder;
+  }
+  // A deleted contact comes back with the identifiers it had: someone may have them by now.
+  const theirs = matched ? await heldValues(ctx, matched.customProperties) : [];
+  const taken = theirs.find(({ def }) => !(def._id in (customProperties ?? {})));
+  if (taken) {
+    throw refusal('unique_value_taken', { reason: taken.def.label });
+  }
+  return matched;
 }
 
 /** What the row would do, without writing: `matchId` is the duplicate a dry run found and the policy chose to update. */
@@ -98,10 +126,19 @@ export async function planLeadImport(
   }
   const email = normalizeEmail(row.email);
   const matched = opts.matchId ? await ctx.db.get(opts.matchId) : null;
-  const existing = matched ?? (email ? await findLeadByEmail(ctx, email) : null);
+  let existing: Doc<'leads'> | null;
+  try {
+    existing = await leadOfRow(
+      ctx,
+      matched ?? (email ? await findLeadByEmail(ctx, email) : null),
+      customProperties,
+    );
+  } catch (e) {
+    return { kind: 'error', error: refusalText(e, 'identifier_conflict') };
+  }
   if (existing) return { kind: 'update', lead: existing, customProperties };
   if (opts.detectDuplicates) {
-    const duplicate = await findExactMatch(ctx, {
+    const duplicate = await findNamesake(ctx, {
       ...row,
       customProperties,
       place: row.address ?? row.place,

@@ -134,7 +134,7 @@ export function DuplicatesPage() {
         <ListMore {...pagination} />
       </div>
 
-      <MergeLeadsDialog pairId={comparing} onClose={() => setComparing(null)} />
+      <MergeLeadsDialog target={comparing} onClose={() => setComparing(null)} />
     </div>
   );
 }

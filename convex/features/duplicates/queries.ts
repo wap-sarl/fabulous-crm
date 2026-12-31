@@ -103,44 +103,54 @@ export const countOpenDuplicates = employeeQuery({
   },
 });
 
-/** Both full leads of a pair, with the names the comparison table displays. */
+const comparedLeadValidator = v.object({
+  lead: docOf('leads'),
+  ownerNames: v.array(v.string()),
+  companyName: v.union(v.string(), v.null()),
+});
+
+/** Two full leads, with the names the comparison table displays; null when one is gone. */
+async function compareLeads(ctx: QueryCtx, leadAId: Id<'leads'>, leadBId: Id<'leads'>) {
+  const a = await liveLead(ctx, leadAId);
+  const b = await liveLead(ctx, leadBId);
+  if (!a || !b) return null;
+  const enrich = async (lead: Doc<'leads'>) => {
+    const ownerNames: string[] = [];
+    for (const id of lead.ownerIds) {
+      const owner = await ctx.db.get(id);
+      if (owner) ownerNames.push(`${owner.firstName} ${owner.lastName}`);
+    }
+    const company = lead.companyId ? await ctx.db.get(lead.companyId) : null;
+    return {
+      lead,
+      ownerNames,
+      companyName: company && isNotDeleted(company) ? company.name : null,
+    };
+  };
+  return { a: await enrich(a), b: await enrich(b) };
+}
+
+/** Both full leads of a pair. */
 export const getDuplicatePair = employeeQuery({
   args: { pairId: v.id('leadDuplicates') },
   returns: v.union(
     v.object({
       pair: docOf('leadDuplicates'),
-      a: v.object({
-        lead: docOf('leads'),
-        ownerNames: v.array(v.string()),
-        companyName: v.union(v.string(), v.null()),
-      }),
-      b: v.object({
-        lead: docOf('leads'),
-        ownerNames: v.array(v.string()),
-        companyName: v.union(v.string(), v.null()),
-      }),
+      a: comparedLeadValidator,
+      b: comparedLeadValidator,
     }),
     v.null(),
   ),
   handler: async (ctx, args) => {
     const pair = await ctx.db.get(args.pairId);
-    if (!pair) return null;
-    const a = await liveLead(ctx, pair.leadAId);
-    const b = await liveLead(ctx, pair.leadBId);
-    if (!a || !b) return null;
-    const enrich = async (lead: Doc<'leads'>) => {
-      const ownerNames: string[] = [];
-      for (const id of lead.ownerIds) {
-        const owner = await ctx.db.get(id);
-        if (owner) ownerNames.push(`${owner.firstName} ${owner.lastName}`);
-      }
-      const company = lead.companyId ? await ctx.db.get(lead.companyId) : null;
-      return {
-        lead,
-        ownerNames,
-        companyName: company && isNotDeleted(company) ? company.name : null,
-      };
-    };
-    return { pair, a: await enrich(a), b: await enrich(b) };
+    const sides = pair && (await compareLeads(ctx, pair.leadAId, pair.leadBId));
+    return sides && { pair, ...sides };
   },
+});
+
+/** Any two leads to merge, without a pair found by a scan. */
+export const getLeadsToMerge = employeeQuery({
+  args: { leadAId: v.id('leads'), leadBId: v.id('leads') },
+  returns: v.union(v.object({ a: comparedLeadValidator, b: comparedLeadValidator }), v.null()),
+  handler: async (ctx, args) => await compareLeads(ctx, args.leadAId, args.leadBId),
 });

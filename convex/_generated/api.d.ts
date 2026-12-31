@@ -145,6 +145,7 @@ import type * as features_plugins_internal from "../features/plugins/internal.js
 import type * as features_plugins_mutations from "../features/plugins/mutations.js";
 import type * as features_plugins_queries from "../features/plugins/queries.js";
 import type * as features_practitionerInfo_actions from "../features/practitionerInfo/actions.js";
+import type * as features_properties_internal from "../features/properties/internal.js";
 import type * as features_properties_mutations from "../features/properties/mutations.js";
 import type * as features_properties_queries from "../features/properties/queries.js";
 import type * as features_retention_internal from "../features/retention/internal.js";
@@ -282,6 +283,7 @@ import type * as lib_plugins_install from "../lib/plugins/install.js";
 import type * as lib_plugins_installed from "../lib/plugins/installed.js";
 import type * as lib_plugins_registry from "../lib/plugins/registry.js";
 import type * as lib_properties_definitions from "../lib/properties/definitions.js";
+import type * as lib_properties_unique from "../lib/properties/unique.js";
 import type * as lib_retention_budget from "../lib/retention/budget.js";
 import type * as lib_retention_purge from "../lib/retention/purge.js";
 import type * as lib_retention_rows from "../lib/retention/rows.js";
@@ -474,6 +476,7 @@ declare const fullApi: ApiFromModules<{
   "features/plugins/mutations": typeof features_plugins_mutations;
   "features/plugins/queries": typeof features_plugins_queries;
   "features/practitionerInfo/actions": typeof features_practitionerInfo_actions;
+  "features/properties/internal": typeof features_properties_internal;
   "features/properties/mutations": typeof features_properties_mutations;
   "features/properties/queries": typeof features_properties_queries;
   "features/retention/internal": typeof features_retention_internal;
@@ -611,6 +614,7 @@ declare const fullApi: ApiFromModules<{
   "lib/plugins/installed": typeof lib_plugins_installed;
   "lib/plugins/registry": typeof lib_plugins_registry;
   "lib/properties/definitions": typeof lib_properties_definitions;
+  "lib/properties/unique": typeof lib_properties_unique;
   "lib/retention/budget": typeof lib_retention_budget;
   "lib/retention/purge": typeof lib_retention_purge;
   "lib/retention/rows": typeof lib_retention_rows;

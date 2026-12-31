@@ -93,6 +93,8 @@ paths:
       description: |
         Strict create: a live contact with the same email answers `409 duplicate_email` with
         the existing id in `details.existingId`. Use `POST /contacts/upsert` to merge instead.
+        A value of a `unique` property another live contact holds answers
+        `409 unique_value_taken`, on every write of a contact.
       x-scopes: [contacts:write]
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
@@ -950,7 +952,8 @@ components:
             $ref: '#/components/schemas/Error'
     Conflict:
       description: |
-        State conflict: `duplicate_email` (with `details.existingId`),
+        State conflict: `duplicate_email` (with `details.existingId`), `unique_value_taken`
+        (with `details.propertyId` and `details.existingId`),
         `company_registration_exists`, `company_vat_exists`, `company_domain_exists`,
         `lifecycle_regression_blocked`, `deal_transition_forbidden`, `stage_tag_required`,
         `idempotency_in_progress`.
@@ -1766,7 +1769,7 @@ components:
 
     PropertyDefinition:
       type: object
-      required: [id, entityType, label, type, options, validation, computed]
+      required: [id, entityType, label, type, options, validation, computed, unique]
       properties:
         id:
           type: string
@@ -1804,6 +1807,11 @@ components:
         computed:
           type: boolean
           description: Engine-maintained value, read-only through the API.
+        unique:
+          type: boolean
+          description: |
+            Unique identifier: no two live contacts share a value. Writing one that is taken answers
+            `409 unique_value_taken`.
 
     PropertyDefinitionPage:
       type: object

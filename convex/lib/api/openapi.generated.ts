@@ -126,7 +126,7 @@ export const openapiDocument: Record<string, unknown> = {
         operationId: 'createContact',
         summary: 'Create a contact',
         description:
-          'Strict create: a live contact with the same email answers `409 duplicate_email` with\nthe existing id in `details.existingId`. Use `POST /contacts/upsert` to merge instead.\n',
+          'Strict create: a live contact with the same email answers `409 duplicate_email` with\nthe existing id in `details.existingId`. Use `POST /contacts/upsert` to merge instead.\nA value of a `unique` property another live contact holds answers\n`409 unique_value_taken`, on every write of a contact.\n',
         'x-scopes': ['contacts:write'],
         parameters: [
           {
@@ -1379,7 +1379,7 @@ export const openapiDocument: Record<string, unknown> = {
       },
       Conflict: {
         description:
-          'State conflict: `duplicate_email` (with `details.existingId`),\n`company_registration_exists`, `company_vat_exists`, `company_domain_exists`,\n`lifecycle_regression_blocked`, `deal_transition_forbidden`, `stage_tag_required`,\n`idempotency_in_progress`.\n',
+          'State conflict: `duplicate_email` (with `details.existingId`), `unique_value_taken`\n(with `details.propertyId` and `details.existingId`),\n`company_registration_exists`, `company_vat_exists`, `company_domain_exists`,\n`lifecycle_regression_blocked`, `deal_transition_forbidden`, `stage_tag_required`,\n`idempotency_in_progress`.\n',
         content: {
           'application/json': {
             schema: {
@@ -2525,7 +2525,16 @@ export const openapiDocument: Record<string, unknown> = {
       },
       PropertyDefinition: {
         type: 'object',
-        required: ['id', 'entityType', 'label', 'type', 'options', 'validation', 'computed'],
+        required: [
+          'id',
+          'entityType',
+          'label',
+          'type',
+          'options',
+          'validation',
+          'computed',
+          'unique',
+        ],
         properties: {
           id: {
             type: 'string',
@@ -2580,6 +2589,11 @@ export const openapiDocument: Record<string, unknown> = {
           computed: {
             type: 'boolean',
             description: 'Engine-maintained value, read-only through the API.',
+          },
+          unique: {
+            type: 'boolean',
+            description:
+              'Unique identifier: no two live contacts share a value. Writing one that is taken answers\n`409 unique_value_taken`.\n',
           },
         },
       },

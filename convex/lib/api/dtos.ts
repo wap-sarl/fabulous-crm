@@ -113,6 +113,7 @@ export function toPublicPropertyDefinition(def: Doc<'propertyDefinitions'>) {
     options: def.options ?? null,
     validation: def.validation ?? null,
     computed: def.computed === true,
+    unique: def.unique?.status === 'active',
   };
 }
 
@@ -222,4 +223,5 @@ export const publicPropertyDefinitionValidator = v.object({
   options: v.union(v.array(propertyOptionValidator), v.null()),
   validation: v.union(propertyValidationValidator, v.null()),
   computed: v.boolean(),
+  unique: v.boolean(),
 });

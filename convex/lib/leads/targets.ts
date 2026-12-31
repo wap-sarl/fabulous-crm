@@ -9,6 +9,7 @@ import {
 import { formatAddressLines } from '../../_lib/validators/addressFormats';
 import { DEFAULT_COUNTRY } from '../../_lib/validators/companyRegistry';
 import type { TrackedLinkStandardField } from '../../_lib/validators/crm';
+import { heldValues } from '../properties/unique';
 import { lifecycleStageLabel, type LifecycleConfig } from '../../_lib/validators/lifecycle';
 
 /** Campaign tracked links and workflow `update_property` steps share these helpers: both write a validated value to a lead column or custom property. */
@@ -76,7 +77,7 @@ export function validateLeadTargetValue(
   }
 }
 
-/** `null` when the write cannot happen: the value was validated when authored, but execution comes long after and the definition may be gone. */
+/** `null` when the write cannot happen: the value was validated when authored, but execution comes long after and the definition may be gone, or the identifier taken. */
 export async function buildLeadTargetPatch(
   ctx: MutationCtx,
   lead: Doc<'leads'>,
@@ -86,6 +87,8 @@ export async function buildLeadTargetPatch(
   if (target.kind === 'custom') {
     const def = await ctx.db.get(target.propertyDefId);
     if (!def || def.deletedAt !== undefined) return null;
+    // An identifier another contact holds stays theirs.
+    if ((await heldValues(ctx, { [def._id]: value }, lead._id)).length > 0) return null;
     return {
       customProperties: { ...lead.customProperties, [target.propertyDefId]: value },
     };

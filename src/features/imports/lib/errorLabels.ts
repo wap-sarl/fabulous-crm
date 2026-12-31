@@ -28,6 +28,8 @@ const LABELS: [string, string][] = [
   ['invalid_deal: expectedCloseDate', 'Date de clôture invalide'],
   ['invalid_property_value', 'Valeur de propriété invalide'],
   ['invalid_address', 'Adresse invalide'],
+  ['identifier_conflict', 'L’e-mail et l’identifiant unique désignent deux contacts différents'],
+  ['unique_value_taken', 'Identifiant unique déjà utilisé par un autre contact'],
   ['invalid_row', 'Ligne invalide'],
 ];
 

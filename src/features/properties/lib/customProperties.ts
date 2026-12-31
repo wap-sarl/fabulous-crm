@@ -33,6 +33,11 @@ export function rulesOf(type: PropertyType) {
   return PROPERTY_TYPE_RULES[type].rules;
 }
 
+/** Whether a property of this type can be a unique identifier: leads only. */
+export function canBeUnique(entityType: PropertyEntityType, type: PropertyType): boolean {
+  return entityType === 'lead' && PROPERTY_TYPE_RULES[type].uniqueKey !== undefined;
+}
+
 /** True when a stored value is actually set (false and 0 count; '' and [] do not). */
 export function hasPropertyValue(value: PropertyValue | undefined): boolean {
   if (value === undefined || value === null || value === '') return false;
