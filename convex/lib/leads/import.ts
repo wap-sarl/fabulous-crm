@@ -56,7 +56,7 @@ export type LeadImportPlan =
       lead: Doc<'leads'>;
       customProperties: Record<string, PropertyValue> | undefined;
     }
-  /** No email match, but a contact with the same RPPS, or the same name in the same city or postal code: the caller decides between update and create. */
+  /** No email match, but a contact with the same RPPS, or the same name in the same place: the caller decides between update and create. */
   | { kind: 'duplicate'; lead: Doc<'leads'>; reasons: ImportMatchReason[] };
 
 /** The contact a row updates: the live one on that email, else a deleted one to revive, as the API does. */
@@ -101,7 +101,11 @@ export async function planLeadImport(
   const existing = matched ?? (email ? await findLeadByEmail(ctx, email) : null);
   if (existing) return { kind: 'update', lead: existing, customProperties };
   if (opts.detectDuplicates) {
-    const duplicate = await findExactMatch(ctx, { ...row, customProperties });
+    const duplicate = await findExactMatch(ctx, {
+      ...row,
+      customProperties,
+      place: row.address ?? row.place,
+    });
     if (duplicate) return { kind: 'duplicate', ...duplicate };
   }
   return { kind: 'create', customProperties };

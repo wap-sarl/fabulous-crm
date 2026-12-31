@@ -204,6 +204,18 @@ export function buildAddress(parts: AddressParts): ImportAddress | undefined {
   };
 }
 
+/** What an incomplete address still says of the place, to recognize a contact by it. */
+export function buildPlace(
+  parts: AddressParts,
+): Pick<ImportAddress, 'country' | 'postalCode' | 'city'> | undefined {
+  if (!parts.postalCode && !parts.city) return undefined;
+  return {
+    country: parts.country ?? DEFAULT_COUNTRY,
+    postalCode: parts.postalCode ?? '',
+    city: parts.city ?? '',
+  };
+}
+
 /** The address columns, shared by contacts and companies. */
 export function addressFields<Row extends { address?: ImportAddress }>(): ImportFieldDef<Row>[] {
   const part = (key: AddressKey, label: string, aliases: string[] = []): ImportFieldDef<Row> => ({

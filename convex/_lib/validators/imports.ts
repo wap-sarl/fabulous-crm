@@ -132,6 +132,8 @@ export const leadImportRowValidator = v.object({
   email: v.optional(v.string()),
   phone: v.optional(v.string()),
   address: v.optional(addressValidator),
+  // Where the person is when the file has no full address: it finds the duplicates and is never written.
+  place: v.optional(v.object({ country: v.string(), postalCode: v.string(), city: v.string() })),
   comment: v.optional(v.string()),
   ownerIds: v.optional(v.array(v.id('users'))),
   isRedFlagged: v.optional(v.boolean()),

@@ -45,15 +45,15 @@ function postalKey(postalCode: string | undefined): string | undefined {
   return key || undefined;
 }
 
-/** The same postal code or the same city, in the same country; the street is left out, as one is written in many ways. */
-function samePlace(a: Address | undefined, b: Address | undefined): boolean {
+type Place = Pick<Address, 'country' | 'postalCode' | 'city'>;
+
+/** The same postal code, or the same city when either has no postal code, in the same country; the street is left out, as one is written in many ways. */
+function samePlace(a: Place | undefined, b: Place | undefined): boolean {
   if (!a || !b || a.country.trim().toUpperCase() !== b.country.trim().toUpperCase()) return false;
-  const postal = postalKey(a.postalCode);
+  const [postalA, postalB] = [postalKey(a.postalCode), postalKey(b.postalCode)];
+  if (postalA && postalB) return postalA === postalB;
   const city = normalizeSearchText(a.city);
-  return (
-    (!!postal && postal === postalKey(b.postalCode)) ||
-    (!!city && city === normalizeSearchText(b.city))
-  );
+  return !!city && city === normalizeSearchText(b.city);
 }
 
 /** The digits of the first live `rpps` property filled in; a definition is only read for a value that has the shape of one. */
@@ -182,10 +182,10 @@ export async function findDuplicateCandidates(
   return out;
 }
 
-/** The contact an import row is, whatever its email: the same RPPS, else exactly the same name in the same city or postal code. A close name or a shared phone prove nothing, and two different RPPS are two people. */
+/** The contact an import row is, whatever its email: the same RPPS, else exactly the same name in the same postal code (the same city when one is missing). A close name or a shared phone prove nothing, and two different RPPS are two people. */
 export async function findExactMatch(
   ctx: QueryCtx | MutationCtx,
-  row: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'address' | 'customProperties'>,
+  row: Pick<Doc<'leads'>, 'firstName' | 'lastName' | 'customProperties'> & { place?: Place },
 ): Promise<{ lead: Doc<'leads'>; reasons: ImportMatchReason[] } | null> {
   const rpps = await rppsKey(ctx, row.customProperties);
   if (rpps) {
@@ -196,13 +196,13 @@ export async function findExactMatch(
     const lead = rows.find(isNotDeleted);
     if (lead) return { lead, reasons: ['rpps'] };
   }
-  if (!row.address || !squash(row.firstName) || !squash(row.lastName)) return null;
+  if (!row.place || !squash(row.firstName) || !squash(row.lastName)) return null;
   const namesakes = await ctx.db
     .query('leads')
     .withIndex('by_dedupe_name', (q) => q.eq('dedupe.name', nameKey(row.firstName, row.lastName)))
     .take(CANDIDATE_LIMIT);
   for (const lead of namesakes) {
-    if (!isNotDeleted(lead) || !samePlace(lead.address, row.address)) continue;
+    if (!isNotDeleted(lead) || !samePlace(lead.address, row.place)) continue;
     const other = rpps && (await rppsKey(ctx, lead.customProperties));
     if (other && other !== rpps) continue;
     return { lead, reasons: ['name_place'] };

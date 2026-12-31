@@ -3,6 +3,7 @@ import type { PropertyDefinitionRow } from '../../properties/types';
 import {
   type AddressParts,
   buildAddress,
+  buildPlace,
   coerceCustomPropertyValue,
   customTargetDefId,
   type ImportContext,
@@ -93,6 +94,10 @@ export function buildRows<E extends ImportEntity>(
     }
     const address = buildAddress(parts);
     if (address) (row as { address?: typeof address }).address = address;
+    else if (entity === 'lead') {
+      const place = buildPlace(parts);
+      if (place) (row as { place?: typeof place }).place = place;
+    }
     rows.push({ index: rows.length, line, raw, data: row });
   }
   const ignored = header.filter((h, c) => h.trim() !== '' && !mapping[c]);

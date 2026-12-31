@@ -282,7 +282,7 @@ describe('advanced import', () => {
     expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 1, duplicates: 0 });
   });
 
-  test('contacts: a resemblance is no duplicate, only the same name in the same city or postal code is', async () => {
+  test('contacts: a resemblance is no duplicate, only the same name at the same postal code is, or in the same city without one', async () => {
     const { t, as } = await setup();
     const twin = await as.mutation(api.features.leads.mutations.createLead, {
       firstName: 'Hélène',
@@ -299,19 +299,49 @@ describe('advanced import', () => {
       row({ firstName: 'Yann', address: ADDRESS }),
       row({ address: { ...ADDRESS, postalCode: '13001', city: 'Marseille' } }),
       row({ address: { ...ADDRESS, country: 'BE', postalCode: '1000' } }),
+      // Another postal code of the same city: a namesake.
+      row({ address: { ...ADDRESS, postalCode: '69001' } }),
       // The street is not compared; case, accents and punctuation aside, the name is the same.
       row({ address: { ...ADDRESS, street: 'r. République', city: 'Lyon 3e' } }),
       row({
         firstName: 'HELENE',
         lastName: 'LE-GOFF',
-        address: { ...ADDRESS, postalCode: '69001', city: 'LYON' },
+        address: { ...ADDRESS, city: 'LYON' },
       }),
     ]);
-    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 5, duplicates: 2 });
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 6, duplicates: 2 });
     const verdicts = (await rowsOf(t, jobId)).sort((a, b) => a.index - b.index);
-    for (const verdict of verdicts.slice(5)) {
+    for (const verdict of verdicts.slice(6)) {
       expect(verdict).toMatchObject({ matchId: twin, reasons: ['name_place'] });
     }
+  });
+
+  test('contacts: a file without full addresses matches on the postal code, else on the city, and writes neither', async () => {
+    const { t, as } = await setup();
+    const twin = await as.mutation(api.features.leads.mutations.createLead, {
+      firstName: 'Bob',
+      lastName: 'Marley',
+      address: { ...ADDRESS, postalCode: '06110', city: 'Le Cannet' },
+    });
+    const row = (postalCode: string, city: string) => ({
+      data: { firstName: 'Bob', lastName: 'Marley', place: { country: 'FR', postalCode, city } },
+    });
+    const jobId = await upload(as, 'lead', [
+      row('', 'LE CANNET'),
+      // The zero a spreadsheet drops.
+      row('6110', ''),
+      row('', 'Nice'),
+      row('06000', 'Le Cannet'),
+    ]);
+    expect((await simulate(t, as, jobId)).counts).toMatchObject({ created: 2, duplicates: 2 });
+    const verdicts = (await rowsOf(t, jobId)).sort((a, b) => a.index - b.index);
+    for (const verdict of verdicts.slice(0, 2)) {
+      expect(verdict).toMatchObject({ matchId: twin, reasons: ['name_place'] });
+    }
+    await launch(t, as, jobId, 'create');
+    const leads = await t.run((ctx) => ctx.db.query('leads').collect());
+    expect(leads).toHaveLength(5);
+    expect(leads.filter((lead) => lead.address || 'place' in lead)).toHaveLength(1);
   });
 
   test('contacts: the same RPPS is a duplicate whatever the name, two different ones never are', async () => {
