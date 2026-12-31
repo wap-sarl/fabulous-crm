@@ -84,7 +84,7 @@ export {
 } from '../../convex/_lib/validators/subscriptions';
 export type { TimelineKind } from '../../convex/_lib/validators/timeline';
 export type { TimelineEvent } from '../../convex/lib/timeline/events';
-export type { DuplicateReason } from '../../convex/_lib/validators/duplicates';
+export type { DuplicateReason, ImportMatchReason } from '../../convex/_lib/validators/duplicates';
 export type { DuplicateLeadSummary } from '../../convex/features/duplicates/queries';
 export type { AttachmentEntityType } from '../../convex/_lib/validators/attachments';
 export { RETENTION_BOUNDS, type RetentionKey } from '../../convex/_lib/validators/retention';

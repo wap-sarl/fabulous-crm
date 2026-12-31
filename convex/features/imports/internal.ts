@@ -117,10 +117,15 @@ export const runBatch = internalMutation({
   },
 });
 
-const withPostalZero = (data: Doc<'importRows'>['data']) =>
-  data && 'address' in data && data.address
-    ? { ...data, address: restorePostalZero(data.address) }
-    : data;
+const withPostalZero = (data: Doc<'importRows'>['data']) => {
+  if (data && 'address' in data && data.address) {
+    return { ...data, address: restorePostalZero(data.address) };
+  }
+  if (data && 'place' in data && data.place) {
+    return { ...data, place: restorePostalZero(data.place) };
+  }
+  return data;
+};
 
 /** Convex's refusals of a transaction that read or wrote too much, or ran too long: fewer rows get through. */
 const OVER_LIMIT = /too many (bytes|documents|reads|writes)|execution timed out/i;

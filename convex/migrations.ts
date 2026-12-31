@@ -15,6 +15,7 @@ import {
   dealsByPipelineStatusTrigger,
   dealsByStageTrigger,
 } from './lib/deals/aggregates';
+import { dedupeKeys, rppsKey } from './lib/duplicates/detection';
 import { leadListMemberCounts } from './lib/leadLists/members';
 import { leadsByLifecycleTrigger, leadsByOwnerTrigger } from './lib/leads/aggregates';
 import { internalMutation } from './_lib/functions';
@@ -326,3 +327,14 @@ export const backfillOptOuts = migrations.runner([
   internal.migrations.optOutsFromSends,
   internal.migrations.optOutsFromLeads,
 ]);
+
+/** The contacts from before the RPPS was a duplicate key get it, so an import finds them by it. */
+export const addRppsKeys = migrations.define({
+  table: 'leads',
+  migrateOne: async (ctx, lead) => {
+    const rpps = await rppsKey(ctx, lead.customProperties);
+    return rpps === lead.dedupe?.rpps ? undefined : { dedupe: dedupeKeys(lead, rpps) };
+  },
+});
+
+export const stampRppsKeys = migrations.runner(internal.migrations.addRppsKeys);

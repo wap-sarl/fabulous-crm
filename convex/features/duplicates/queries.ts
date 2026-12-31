@@ -1,22 +1,11 @@
 import { paginationResultValidator } from 'convex/server';
 import { docOf } from '../../lib/shared/docs';
-import { duplicateReasonValidator } from '../../_lib/validators/duplicates';
 import { v } from 'convex/values';
 import { paginationOptsValidator } from 'convex/server';
 import type { Doc, Id } from '../../_generated/dataModel';
 import type { QueryCtx } from '../../_generated/server';
 import { employeeQuery } from '../../_lib/auth';
-import type { DuplicateReason } from '../../_lib/validators/duplicates';
 import { isNotDeleted } from '../../lib/shared/db';
-import {
-  compareIdentities,
-  findDuplicateCandidates,
-  identityOf,
-  nameBlock,
-  nameKey,
-  phoneKey,
-  postalKey,
-} from '../../lib/duplicates/detection';
 
 /** What the pairs list shows of each side. */
 export type DuplicateLeadSummary = {
@@ -153,70 +142,5 @@ export const getDuplicatePair = employeeQuery({
       };
     };
     return { pair, a: await enrich(a), b: await enrich(b) };
-  },
-});
-
-export const findImportMatches = employeeQuery({
-  args: {
-    rows: v.array(
-      v.object({
-        firstName: v.string(),
-        lastName: v.string(),
-        email: v.optional(v.string()),
-        phone: v.optional(v.string()),
-        postalCode: v.optional(v.string()),
-      }),
-    ),
-  },
-  returns: v.array(
-    v.object({
-      index: v.number(),
-      leadId: v.id('leads'),
-      leadName: v.string(),
-      leadEmail: v.union(v.string(), v.null()),
-      reasons: v.array(duplicateReasonValidator),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const matches: {
-      index: number;
-      leadId: Id<'leads'>;
-      leadName: string;
-      leadEmail: string | null;
-      reasons: DuplicateReason[];
-    }[] = [];
-    for (let index = 0; index < args.rows.length; index++) {
-      const row = args.rows[index];
-      const identity = {
-        phone: phoneKey(row.phone),
-        name: nameKey(row.firstName, row.lastName),
-        block: nameBlock(row.lastName),
-        postal: postalKey(row.postalCode),
-        email: row.email?.trim().toLowerCase() || undefined,
-      };
-      const candidates = await findDuplicateCandidates(ctx, identity);
-      let best: (typeof matches)[number] | null = null;
-      let bestScore = 0;
-      for (const candidate of candidates) {
-        const { reasons, score } = compareIdentities(identity, identityOf(candidate));
-        // Same email → the import upserts it anyway; not a "potential" duplicate.
-        if (reasons.includes('email')) {
-          best = null;
-          break;
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          best = {
-            index,
-            leadId: candidate._id,
-            leadName: `${candidate.firstName} ${candidate.lastName}`,
-            leadEmail: candidate.email ?? null,
-            reasons,
-          };
-        }
-      }
-      if (best) matches.push(best);
-    }
-    return matches;
   },
 });

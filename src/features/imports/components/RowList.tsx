@@ -10,13 +10,7 @@ import {
   SelectValue,
   toast,
 } from '@crm/design-system';
-import {
-  api,
-  type DuplicateReason,
-  type Id,
-  type ImportDecision,
-  type ImportRowOutcome,
-} from '@crm/lib/backend';
+import { api, type Id, type ImportDecision, type ImportRowOutcome } from '@crm/lib/backend';
 import { describeError } from '@crm/lib/errors';
 import { useAuthMutation } from '@crm/widgets';
 import { DUPLICATE_REASON_LABEL } from '../../leads/lib/duplicates';
@@ -73,7 +67,7 @@ export function RowList({
               <span className="text-soft">
                 → {row.matchLabel}
                 {row.reasons.length
-                  ? ` (${row.reasons.map((r) => DUPLICATE_REASON_LABEL[r as DuplicateReason] ?? r).join(', ')})`
+                  ? ` (${row.reasons.map((r) => DUPLICATE_REASON_LABEL[r as keyof typeof DUPLICATE_REASON_LABEL] ?? r).join(', ')})`
                   : ''}
               </span>
             ) : null}

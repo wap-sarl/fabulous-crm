@@ -21,7 +21,7 @@ import {
 } from '../lib/deals/aggregates';
 import { leadsByLifecycleTrigger, leadsByOwnerTrigger } from '../lib/leads/aggregates';
 import type { LeadDedupe } from './validators/duplicates';
-import { dedupeKeys } from '../lib/duplicates/detection';
+import { dedupeKeys, rppsKey } from '../lib/duplicates/detection';
 import { syncLeadDynamicLists } from '../lib/leadLists/dynamic';
 import { syncLeadScore } from '../lib/scoring/score';
 import { leadSearchText } from '../lib/leads/search';
@@ -34,7 +34,8 @@ const sameDedupe = (a: LeadDedupe | undefined, b: LeadDedupe): boolean =>
   a.name === b.name &&
   a.phone === b.phone &&
   a.block === b.block &&
-  a.postal === b.postal;
+  a.postal === b.postal &&
+  a.rpps === b.rpps;
 // Each is an idempotentTrigger, not a trigger: a patch must not throw on a row the aggregate never saw (inserted outside the wrapper, e.g. test seeds).
 triggers.register('leads', leadsByOwnerTrigger);
 triggers.register('leads', leadsByLifecycleTrigger);
@@ -51,7 +52,7 @@ triggers.register('leads', async (ctx, change) => {
   if (change.operation === 'delete') return;
   const company = change.newDoc.companyId ? await ctx.db.get(change.newDoc.companyId) : null;
   const searchText = leadSearchText(change.newDoc, company?.name);
-  const dedupe = dedupeKeys(change.newDoc);
+  const dedupe = dedupeKeys(change.newDoc, await rppsKey(ctx, change.newDoc.customProperties));
   const patch: { searchText?: string; dedupe?: typeof dedupe } = {};
   if (change.newDoc.searchText !== searchText) patch.searchText = searchText;
   if (!sameDedupe(change.newDoc.dedupe, dedupe)) patch.dedupe = dedupe;

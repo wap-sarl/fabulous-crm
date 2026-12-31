@@ -34,6 +34,14 @@ async function setup() {
   };
 }
 
+const ADDRESS = {
+  country: 'FR',
+  streetNumber: '12',
+  street: 'rue de la République',
+  postalCode: '69003',
+  city: 'Lyon',
+};
+
 type As = ReturnType<typeof asIdentity>;
 type Row = { data?: Record<string, unknown>; error?: string; raw: string[] };
 
@@ -94,6 +102,7 @@ async function simulatedJob(t: T, as: As) {
     firstName: 'Bob',
     lastName: 'Marley',
     phone: '+33612345678',
+    address: ADDRESS,
   });
   const jobId = await upload(as, [
     {
@@ -111,6 +120,7 @@ async function simulatedJob(t: T, as: As) {
         lastName: 'Marley',
         email: 'bob2@example.com',
         phone: '0612345678',
+        address: ADDRESS,
       },
     },
     {
@@ -186,7 +196,7 @@ describe('the rows of an import job, one outcome at a time', () => {
         error: null,
         matchId: twin,
         matchLabel: 'Bob Marley',
-        reasons: ['same_name'],
+        reasons: ['name_place'],
         decision: null,
       },
     ]);
