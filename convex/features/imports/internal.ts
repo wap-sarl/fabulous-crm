@@ -122,8 +122,8 @@ const withPostalZero = (data: Doc<'importRows'>['data']) =>
     ? { ...data, address: restorePostalZero(data.address) }
     : data;
 
-/** Convex's refusals of a transaction that read or wrote too much: fewer rows get through. */
-const OVER_LIMIT = /too many (bytes|documents|reads|writes)/i;
+/** Convex's refusals of a transaction that read or wrote too much, or ran too long: fewer rows get through. */
+const OVER_LIMIT = /too many (bytes|documents|reads|writes)|execution timed out/i;
 
 const verdictKey = (kind: 'error' | 'create' | 'update' | 'duplicate'): keyof ImportCounts =>
   kind === 'error'
@@ -134,7 +134,7 @@ const verdictKey = (kind: 'error' | 'create' | 'update' | 'duplicate'): keyof Im
         ? 'updated'
         : 'duplicates';
 
-/** A batch threw. Over a transaction limit, the batches are halved and the one to run next is returned; otherwise the job waits at that batch for a resume, with the error on show. */
+/** A batch threw. Over a limit, the batches are halved and the one to run next is returned; otherwise the job waits at that batch for a resume, with the error on show. */
 export const markInterrupted = internalMutation({
   args: { jobId: v.id('importJobs'), batch: v.number(), error: v.string() },
   returns: v.union(v.number(), v.null()),
